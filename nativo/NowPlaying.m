@@ -60,11 +60,48 @@ static void initMR(void) {
     }
 }
 
+/// Só consulta clientes que podem ser YouTube Music (navegadores e apps web/desktop dedicados).
+static BOOL isCandidateBundle(NSString *bundle) {
+    if (!bundle.length) return NO;
+    NSString *low = bundle.lowercaseString;
+    if ([low containsString:@"cinhimbnkkaeohfg"] || [low containsString:@"youtube-music"] ||
+        [low containsString:@"ytmdesktop"] || [low containsString:@"pear-desktop"] ||
+        [low hasPrefix:@"com.apple.safari.webapp."]) {
+        return YES;
+    }
+    static NSArray<NSString *> *prefixes = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        prefixes = @[
+            @"app.zen-browser.", @"org.mozilla.firefox", @"org.mozilla.nightly",
+            @"io.gitlab.librewolf", @"one.ablaze.floorp", @"com.google.chrome",
+            @"org.chromium.chromium", @"com.microsoft.edgemac", @"com.brave.browser",
+            @"company.thebrowser.browser", @"com.apple.safari", @"com.vivaldi.vivaldi",
+            @"com.operasoftware.opera", @"com.kagi.kagimacos"
+        ];
+    });
+    for (NSString *p in prefixes) {
+        if ([low isEqualToString:p] || [low hasPrefix:p]) return YES;
+    }
+    return NO;
+}
+
 static id localOrigin(void) {
-    if (clsOrigin && [clsOrigin respondsToSelector:sel_registerName("localOrigin")]) {
-        return ((id (*)(id, SEL))objc_msgSend)(clsOrigin, sel_registerName("localOrigin"));
+    SEL s = sel_registerName("localOrigin");
+    if (clsOrigin && [clsOrigin respondsToSelector:s]) {
+        return ((id (*)(id, SEL))objc_msgSend)(clsOrigin, s);
     }
     return nil;
+}
+
+static id makeRequest(id origin, id client) {
+    SEL sPath = sel_registerName("initWithOrigin:client:player:");
+    SEL sReq = sel_registerName("initWithPlayerPath:");
+    if (!origin || !client || !clsPath || !clsReq) return nil;
+    if (![clsPath instancesRespondToSelector:sPath] || ![clsReq instancesRespondToSelector:sReq]) return nil;
+    id path = ((id (*)(id, SEL, id, id, id))objc_msgSend)([clsPath alloc], sPath, origin, client, nil);
+    if (!path) return nil;
+    return ((id (*)(id, SEL, id))objc_msgSend)([clsReq alloc], sReq, path);
 }
 
 static NSArray *enabledCommands(NSArray *raw) {
@@ -83,31 +120,6 @@ static NSArray *enabledCommands(NSArray *raw) {
     return out;
 }
 
-static void saveArt(NSData *data, NSMutableDictionary *row) {
-    if (![data isKindOfClass:[NSData class]] || data.length == 0) return;
-    CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
-    if (src) {
-        NSDictionary *p = (__bridge_transfer NSDictionary *)CGImageSourceCopyPropertiesAtIndex(src, 0, NULL);
-        if (p) {
-            NSNumber *w = p[(__bridge id)kCGImagePropertyPixelWidth];
-            NSNumber *h = p[(__bridge id)kCGImagePropertyPixelHeight];
-            if (w) row[@"artW"] = w;
-            if (h) row[@"artH"] = h;
-        }
-        CFRelease(src);
-    }
-    if (!artDir) return;
-    unsigned char hash[CC_SHA256_DIGEST_LENGTH];
-    CC_SHA256(data.bytes, (CC_LONG)data.length, hash);
-    NSMutableString *hex = [NSMutableString stringWithCapacity:20];
-    for (int i = 0; i < 10; i++) [hex appendFormat:@"%02x", hash[i]];
-    NSString *path = [artDir stringByAppendingPathComponent:[NSString stringWithFormat:@"yt-%@", hex]];
-    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
-        [data writeToFile:path atomically:YES];
-    }
-    row[@"artFile"] = path;
-}
-
 static NSDictionary *packClient(NSString *bundle, NSString *name, int pid, BOOL playing, NSDictionary *info, NSArray *cmds) {
     NSMutableDictionary *row = [NSMutableDictionary dictionary];
     row[@"bundle"] = bundle ?: @"";
@@ -124,7 +136,7 @@ static NSDictionary *packClient(NSString *bundle, NSString *name, int pid, BOOL 
         if ([(v = info[@"kMRMediaRemoteNowPlayingInfoPlaybackRate"]) isKindOfClass:[NSNumber class]]) row[@"rate"] = v;
         if ([(v = info[@"kMRMediaRemoteNowPlayingInfoTimestamp"]) isKindOfClass:[NSDate class]]) row[@"timestamp"] = @([(NSDate *)v timeIntervalSince1970]);
         if ([(v = info[@"kMRMediaRemoteNowPlayingInfoMediaType"]) isKindOfClass:[NSString class]]) row[@"mediaType"] = v;
-        saveArt(info[@"kMRMediaRemoteNowPlayingInfoArtworkData"], row);
+        if ([(v = info[@"kMRMediaRemoteNowPlayingInfoArtworkIdentifier"]) isKindOfClass:[NSString class]]) row[@"artId"] = v;
     }
     row[@"commands"] = enabledCommands(cmds);
     return row;
@@ -153,72 +165,193 @@ static NSArray *listClients(dispatch_queue_t q) {
     return clients;
 }
 
+static id findClient(NSArray *clients, int wantPid, NSString *wantBundle) {
+    id chosen = nil;
+    for (id c in clients) {
+        int p = fnPid ? fnPid(c) : 0;
+        NSString *b = fnBundle ? ((__bridge NSString *)fnBundle(c) ?: @"") : @"";
+        if (wantPid > 0 && p == wantPid) return c;
+        if (!chosen && wantBundle.length > 0 && [b isEqualToString:wantBundle]) chosen = c;
+    }
+    return chosen;
+}
+
 static void handleRead(void) {
     if (!mr) { emitJSON(@{ @"clients": @[] }); return; }
     dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
     id origin = localOrigin();
     NSMutableArray *rows = [NSMutableArray array];
 
-    if (fnClients && fnBundle && fnPid && clsReq && clsPath && origin) {
+    SEL sInfo = sel_registerName("requestNowPlayingInfoOnQueue:completion:");
+    SEL sPlay = sel_registerName("requestIsPlayingOnQueue:completion:");
+    SEL sCmds = sel_registerName("requestSupportedCommandsOnQueue:completion:");
+
+    if (fnClients && fnBundle && fnPid && origin && clsPath && clsReq) {
         NSArray *clients = listClients(q);
         for (id client in clients) {
-            NSString *bundle = fnBundle ? (__bridge NSString *)fnBundle(client) : @"";
-            NSString *name = fnDisplay ? (__bridge NSString *)fnDisplay(client) : @"";
-            int pid = fnPid ? fnPid(client) : 0;
-            id path = ((id (*)(id, SEL, id, id, id))objc_msgSend)([clsPath alloc], sel_registerName("initWithOrigin:client:player:"), origin, client, nil);
-            id req = ((id (*)(id, SEL, id))objc_msgSend)([clsReq alloc], sel_registerName("initWithPlayerPath:"), path);
+            NSString *bundle = (__bridge NSString *)fnBundle(client) ?: @"";
+            if (!isCandidateBundle(bundle)) continue;
+            NSString *name = fnDisplay ? ((__bridge NSString *)fnDisplay(client) ?: @"") : @"";
+            int pid = fnPid(client);
+            id req = makeRequest(origin, client);
+            if (!req) continue;
 
-            dispatch_semaphore_t sem = dispatch_semaphore_create(0);
             __block NSDictionary *info = nil;
-            ((void (*)(id, SEL, dispatch_queue_t, void (^)(NSDictionary *)))objc_msgSend)(req, sel_registerName("requestNowPlayingInfoOnQueue:completion:"), q, ^(NSDictionary *d) {
-                info = d;
-                dispatch_semaphore_signal(sem);
-            });
-            dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+            if ([req respondsToSelector:sInfo]) {
+                dispatch_semaphore_t s1 = dispatch_semaphore_create(0);
+                ((void (*)(id, SEL, dispatch_queue_t, void (^)(NSDictionary *)))objc_msgSend)(req, sInfo, q, ^(NSDictionary *d) {
+                    info = [d copy];
+                    dispatch_semaphore_signal(s1);
+                });
+                dispatch_semaphore_wait(s1, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+            }
 
             __block BOOL playing = NO;
-            ((void (*)(id, SEL, dispatch_queue_t, void (^)(BOOL)))objc_msgSend)(req, sel_registerName("requestIsPlayingOnQueue:completion:"), q, ^(BOOL p) {
-                playing = p;
-                dispatch_semaphore_signal(sem);
-            });
-            dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+            if ([req respondsToSelector:sPlay]) {
+                dispatch_semaphore_t s2 = dispatch_semaphore_create(0);
+                ((void (*)(id, SEL, dispatch_queue_t, void (^)(BOOL)))objc_msgSend)(req, sPlay, q, ^(BOOL p) {
+                    playing = p;
+                    dispatch_semaphore_signal(s2);
+                });
+                dispatch_semaphore_wait(s2, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+            }
 
             __block NSArray *cmds = nil;
-            ((void (*)(id, SEL, dispatch_queue_t, void (^)(NSArray *)))objc_msgSend)(req, sel_registerName("requestSupportedCommandsOnQueue:completion:"), q, ^(NSArray *a) {
-                cmds = a;
-                dispatch_semaphore_signal(sem);
-            });
-            dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+            if ([req respondsToSelector:sCmds]) {
+                dispatch_semaphore_t s3 = dispatch_semaphore_create(0);
+                ((void (*)(id, SEL, dispatch_queue_t, void (^)(NSArray *)))objc_msgSend)(req, sCmds, q, ^(NSArray *a) {
+                    cmds = [a copy];
+                    dispatch_semaphore_signal(s3);
+                });
+                dispatch_semaphore_wait(s3, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+            }
 
             [rows addObject:packClient(bundle, name, pid, playing, info, cmds)];
         }
     } else if (fnInfo && fnClient && fnBundle) {
         // reserva caso MRNowPlayingRequest não exista
-        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        dispatch_semaphore_t s0 = dispatch_semaphore_create(0);
         __block id client = nil;
-        fnClient(q, ^(id c) { client = c; dispatch_semaphore_signal(sem); });
-        dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+        fnClient(q, ^(id c) { client = c; dispatch_semaphore_signal(s0); });
+        dispatch_semaphore_wait(s0, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
         if (client) {
-            __block NSDictionary *info = nil;
-            fnInfo(q, ^(CFDictionaryRef d) { info = [(__bridge NSDictionary *)d copy]; dispatch_semaphore_signal(sem); });
-            dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
-            __block BOOL playing = NO;
-            if (fnPlaying) {
-                fnPlaying(q, ^(Boolean p) { playing = p; dispatch_semaphore_signal(sem); });
-                dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+            NSString *bundle = (__bridge NSString *)fnBundle(client) ?: @"";
+            if (isCandidateBundle(bundle)) {
+                __block NSDictionary *info = nil;
+                dispatch_semaphore_t s1 = dispatch_semaphore_create(0);
+                fnInfo(q, ^(CFDictionaryRef d) { info = [(__bridge NSDictionary *)d copy]; dispatch_semaphore_signal(s1); });
+                dispatch_semaphore_wait(s1, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+
+                __block BOOL playing = NO;
+                if (fnPlaying) {
+                    dispatch_semaphore_t s2 = dispatch_semaphore_create(0);
+                    fnPlaying(q, ^(Boolean p) { playing = p; dispatch_semaphore_signal(s2); });
+                    dispatch_semaphore_wait(s2, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+                }
+
+                __block NSArray *cmds = nil;
+                if (fnCmds) {
+                    dispatch_semaphore_t s3 = dispatch_semaphore_create(0);
+                    fnCmds(q, ^(CFArrayRef a) { cmds = [(__bridge NSArray *)a copy]; dispatch_semaphore_signal(s3); });
+                    dispatch_semaphore_wait(s3, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+                }
+
+                NSString *name = fnDisplay ? ((__bridge NSString *)fnDisplay(client) ?: @"") : @"";
+                int pid = fnPid ? fnPid(client) : 0;
+                [rows addObject:packClient(bundle, name, pid, playing, info, cmds)];
             }
-            __block NSArray *cmds = nil;
-            if (fnCmds) {
-                fnCmds(q, ^(CFArrayRef a) { cmds = [(__bridge NSArray *)a copy]; dispatch_semaphore_signal(sem); });
-                dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
-            }
-            NSString *bundle = (__bridge NSString *)fnBundle(client);
-            NSString *name = fnDisplay ? (__bridge NSString *)fnDisplay(client) : @"";
-            int pid = fnPid ? fnPid(client) : 0;
-            [rows addObject:packClient(bundle, name, pid, playing, info, cmds)];
         }
     }
     emitJSON(@{ @"clients": rows });
+}
+
+static NSData *extractArtworkData(id obj) {
+    if (!obj) return nil;
+    if ([obj isKindOfClass:[NSData class]]) return (NSData *)obj;
+    for (NSString *k in @[@"imageData", @"data", @"artworkData"]) {
+        SEL s = NSSelectorFromString(k);
+        if ([obj respondsToSelector:s]) {
+            id v = ((id (*)(id, SEL))objc_msgSend)(obj, s);
+            if ([v isKindOfClass:[NSData class]] && [(NSData *)v length] > 0) return (NSData *)v;
+        }
+    }
+    return nil;
+}
+
+/// Busca a capa real de um cliente candidato. Só grava em disco quando aceito:
+/// mode 1 = app dedicado (sempre aceito), mode 2 = navegador (só grava se a capa for quadrada 1:1 ±15%).
+static void handleArt(int wantPid, NSString *wantBundle, int mode) {
+    if (!mr || !isCandidateBundle(wantBundle)) {
+        emitJSON(@{ @"artW": @0, @"artH": @0, @"artFile": @"" });
+        return;
+    }
+    dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
+    id origin = localOrigin();
+    __block NSData *data = nil;
+
+    SEL sArt = sel_registerName("requestNowPlayingItemArtworkOnQueue:completion:");
+    if (fnClients && fnBundle && fnPid && origin && clsPath && clsReq) {
+        id chosen = findClient(listClients(q), wantPid, wantBundle);
+        id req = chosen ? makeRequest(origin, chosen) : nil;
+        if (req && [req respondsToSelector:sArt]) {
+            dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+            ((void (*)(id, SEL, dispatch_queue_t, void (^)(id, NSError *)))objc_msgSend)(req, sArt, q, ^(id artObj, NSError *err) {
+                (void)err;
+                data = extractArtworkData(artObj);
+                dispatch_semaphore_signal(sem);
+            });
+            dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 2000 * NSEC_PER_MSEC));
+        }
+    } else if (fnClient && fnInfo && fnBundle) {
+        dispatch_semaphore_t s0 = dispatch_semaphore_create(0);
+        __block id active = nil;
+        fnClient(q, ^(id c) { active = c; dispatch_semaphore_signal(s0); });
+        dispatch_semaphore_wait(s0, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+        if (active) {
+            NSString *b = (__bridge NSString *)fnBundle(active) ?: @"";
+            int p = fnPid ? fnPid(active) : 0;
+            if ((wantPid > 0 && p == wantPid) || [b isEqualToString:wantBundle]) {
+                dispatch_semaphore_t s1 = dispatch_semaphore_create(0);
+                fnInfo(q, ^(CFDictionaryRef d) {
+                    NSDictionary *dict = (__bridge NSDictionary *)d;
+                    id raw = dict[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
+                    if ([raw isKindOfClass:[NSData class]]) data = [raw copy];
+                    dispatch_semaphore_signal(s1);
+                });
+                dispatch_semaphore_wait(s1, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+            }
+        }
+    }
+
+    int w = 0, h = 0;
+    if (data.length > 0) {
+        CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+        if (src) {
+            NSDictionary *props = (__bridge_transfer NSDictionary *)CGImageSourceCopyPropertiesAtIndex(src, 0, NULL);
+            if (props) {
+                w = [props[(__bridge id)kCGImagePropertyPixelWidth] intValue];
+                h = [props[(__bridge id)kCGImagePropertyPixelHeight] intValue];
+            }
+            CFRelease(src);
+        }
+    }
+
+    int lo = w < h ? w : h, hi = w > h ? w : h;
+    BOOL square = w > 0 && h > 0 && (long)lo * 100 >= (long)hi * 85;
+    BOOL shouldSave = data.length > 0 && w > 0 && h > 0 && artDir.length > 0 && (mode == 1 || (mode == 2 && square));
+    NSString *path = @"";
+    if (shouldSave) {
+        unsigned char hash[CC_SHA256_DIGEST_LENGTH];
+        CC_SHA256(data.bytes, (CC_LONG)data.length, hash);
+        NSMutableString *hex = [NSMutableString stringWithCapacity:20];
+        for (int i = 0; i < 10; i++) [hex appendFormat:@"%02x", hash[i]];
+        NSString *file = [artDir stringByAppendingPathComponent:[NSString stringWithFormat:@"yt-%@", hex]];
+        if (![[NSFileManager defaultManager] fileExistsAtPath:file]) {
+            [data writeToFile:file atomically:YES];
+        }
+        path = file;
+    }
+    emitJSON(@{ @"artW": @(w), @"artH": @(h), @"artFile": path });
 }
 
 static void handleCmd(int wantPid, NSString *wantBundle, unsigned int cmd, BOOL hasArg, double argVal) {
@@ -227,47 +360,38 @@ static void handleCmd(int wantPid, NSString *wantBundle, unsigned int cmd, BOOL 
     id origin = localOrigin();
     NSDictionary *opts = hasArg ? @{ @"kMRMediaRemoteOptionPlaybackPosition": @(argVal) } : nil;
 
-    if (fnClients && fnBundle && fnPid && clsReq && clsPath && origin) {
-        NSArray *clients = listClients(q);
-        id chosen = nil;
-        for (id c in clients) {
-            int p = fnPid(c);
-            NSString *b = (__bridge NSString *)fnBundle(c) ?: @"";
-            if (wantPid > 0 && p == wantPid) { chosen = c; break; }
-            if (!chosen && wantBundle.length > 0 && [b isEqualToString:wantBundle]) chosen = c;
-        }
-        if (chosen) {
-            id path = ((id (*)(id, SEL, id, id, id))objc_msgSend)([clsPath alloc], sel_registerName("initWithOrigin:client:player:"), origin, chosen, nil);
-            id req = ((id (*)(id, SEL, id))objc_msgSend)([clsReq alloc], sel_registerName("initWithPlayerPath:"), path);
+    SEL sSend = sel_registerName("sendCommand:options:queue:completion:");
+    if (fnClients && fnBundle && fnPid && origin && clsPath && clsReq) {
+        id chosen = findClient(listClients(q), wantPid, wantBundle);
+        id req = chosen ? makeRequest(origin, chosen) : nil;
+        if (req && [req respondsToSelector:sSend]) {
             dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-            __block BOOL ok = NO;
             ((void (*)(id, SEL, unsigned int, NSDictionary *, dispatch_queue_t, void (^)(NSError *)))objc_msgSend)(
-                req, sel_registerName("sendCommand:options:queue:completion:"), cmd, opts, q, ^(NSError *err) {
-                    ok = (err == nil);
+                req, sSend, cmd, opts, q, ^(NSError *err) {
+                    (void)err;
                     dispatch_semaphore_signal(sem);
                 });
             dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 1500 * NSEC_PER_MSEC));
-            emitJSON(@{ @"ok": @(ok) });
+            emitJSON(@{ @"ok": @YES });
             return;
         }
     }
     // reserva: só envia globalmente se o cliente ativo for o mesmo
     if (fnClient && fnBundle && fnSend) {
-        dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+        dispatch_semaphore_t s0 = dispatch_semaphore_create(0);
         __block id active = nil;
-        fnClient(q, ^(id c) { active = c; dispatch_semaphore_signal(sem); });
-        dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
+        fnClient(q, ^(id c) { active = c; dispatch_semaphore_signal(s0); });
+        dispatch_semaphore_wait(s0, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
         if (active) {
             NSString *b = (__bridge NSString *)fnBundle(active) ?: @"";
             int p = fnPid ? fnPid(active) : 0;
             if ((wantPid > 0 && p == wantPid) || (wantBundle.length > 0 && [b isEqualToString:wantBundle])) {
                 if (cmd == 24 && hasArg && fnElapsed) {
                     fnElapsed(argVal);
-                    emitJSON(@{ @"ok": @YES });
-                    return;
+                } else {
+                    fnSend(cmd, (__bridge CFDictionaryRef)opts);
                 }
-                BOOL ok = fnSend(cmd, (__bridge CFDictionaryRef)opts);
-                emitJSON(@{ @"ok": @(ok) });
+                emitJSON(@{ @"ok": @YES });
                 return;
             }
         }
@@ -288,6 +412,14 @@ void np_serve(void *a, void *b) {
                 handleRead();
             } else if (strcmp(line, "quit") == 0) {
                 break;
+            } else if (strncmp(line, "art ", 4) == 0) {
+                int pid = 0, mode = 2;
+                char bundle[256] = {0};
+                if (sscanf(line + 4, "%d %255s %d", &pid, bundle, &mode) >= 2) {
+                    handleArt(pid, [NSString stringWithUTF8String:bundle], mode);
+                } else {
+                    emitJSON(@{ @"artW": @0, @"artH": @0, @"artFile": @"" });
+                }
             } else if (strncmp(line, "cmd ", 4) == 0) {
                 int pid = 0;
                 unsigned int cmd = 0;

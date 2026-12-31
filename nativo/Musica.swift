@@ -333,10 +333,11 @@ final class Player {
     }
     /// A faixa guardada, parada onde estava. Só vale para o app que a pessoa escolheu.
     private func resting(_ from: Source?) -> (Info, Source)? {
-        guard var h = held, let s = all.first(where: { name($0) == h["app"] as? String }), s is YouTubeMusic || s.installed != nil, from == nil || from === s else { return nil }
+        guard var h = held, let s = all.first(where: { sourceID($0) == h["source"] as? String || name($0) == h["app"] as? String }), s is YouTubeMusic || s.installed != nil, from == nil || from === s else { return nil }
         if h["playing"] as? Bool == true { h["position"] = min((h["position"] as? Int ?? 0) + Int(Date().timeIntervalSince(heldAt) * 1000), h["duration"] as? Int ?? 0); h["playing"] = false; held = h }
         return (h, s)
     }
+    private func sourceID(_ s: Source) -> String { s is Spotify ? "spotify" : s is AppleMusic ? "music" : s is YouTubeMusic ? "youtube" : "spotifast" }
     private func name(_ s: Source) -> String { s is Spotify ? "Spotify" : s is AppleMusic ? "Apple Music" : s is YouTubeMusic ? "YouTube Music" : "Spotifast" }
     var choice: String { UserDefaults.standard.string(forKey: "source") ?? "auto" }
     func stop() { yt.stop() }
@@ -373,30 +374,43 @@ final class Player {
             var i = i
             if i["status"] as? String == "idle", let (h, from) = resting(choice == "auto" ? nil : target) { i = h; active = from }
             if s !== fast, i["dj"] != nil { i["dj"] = nil }
-            i["app"] = name(target); i["closed"] = target.app == nil
+            if (i["app"] as? String ?? "").isEmpty { i["app"] = name(target) }
+            i["source"] = sourceID(target); i["closed"] = target.app == nil
             if i["status"] as? String == "track", i["talk"] == nil { if i["playing"] as? Bool == true || held?["key"] as? String != i["key"] as? String { keep(i) } else { held = i } }
             if i["playing"] as? Bool == true { lively = Date() }
             onChange?(i)
         }
-        if let only: Source = choice == "spotify" ? official : choice == "music" ? apple : choice == "youtube" ? yt : nil {
-            guard slow || only is YouTubeMusic else { pending = false; return }
+        if choice == "youtube" {
+            return yt.read(force: force) { emit($0, self.yt) }
+        }
+        if let only: Source = choice == "spotify" ? official : choice == "music" ? apple : nil {
+            yt.stop()
+            guard slow else { pending = false; return }
             return only.read { emit($0, only) }
         }
         fast.read { raw in
             let a = self.fast.app == nil ? raw : self.dj.read(raw), hasTrack = a["status"] as? String == "track"
-            if self.choice == "spotifast" || a["playing"] as? Bool == true { return emit(a, self.fast) }
+            if self.choice == "spotifast" || a["playing"] as? Bool == true { self.yt.stop(); return emit(a, self.fast) }
             var others: [Source] = ([self.official, self.apple] as [Source]).filter { $0.app != nil }
-            if self.yt.anyCandidateRunning { others.append(self.yt) }
+            if self.yt.anyCandidateRunning { others.append(self.yt) } else { self.yt.stop() }
             guard !others.isEmpty else { return emit(a, hasTrack ? self.fast : nil) }
-            guard slow || self.active is YouTubeMusic else { self.pending = false; return }
-            // quem estiver tocando ganha; ninguém tocando, fica o primeiro que tiver uma faixa
+            guard slow || self.yt.hasActiveTrack else { self.pending = false; return }
+            // quem estiver tocando ganha; ninguém tocando, fica quem já estava ativo (ou o primeiro com faixa)
+            let rank = { (x: Info?, s: Source?) -> Int in
+                guard x?["status"] as? String == "track" else { return x?["status"] as? String == "denied" ? 1 : 0 }
+                return s === self.active ? 3 : 2
+            }
             func ask(_ i: Int, _ best: (Info, Source)?) {
                 guard i < others.count else { return best.map { emit($0.0, $0.1) } ?? emit(a, nil) }
-                others[i].read { b in
-                    if b["playing"] as? Bool == true { return emit(b, others[i]) }
-                    let rank = { (x: Info?) in x?["status"] as? String == "track" ? 2 : x?["status"] as? String == "denied" ? 1 : 0 }
-                    ask(i + 1, rank(b) > rank(best?.0) ? (b, others[i]) : best)
+                let src = others[i]
+                let step: (Info) -> Void = { b in
+                    if b["playing"] as? Bool == true {
+                        if !(src is YouTubeMusic) { self.yt.stop() }
+                        return emit(b, src)
+                    }
+                    ask(i + 1, rank(b, src) > rank(best?.0, best?.1) ? (b, src) : best)
                 }
+                if let y = src as? YouTubeMusic { y.read(force: force, step) } else { src.read(step) }
             }
             ask(0, hasTrack ? (a, self.fast) : nil)
         }

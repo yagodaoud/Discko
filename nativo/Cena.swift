@@ -483,7 +483,10 @@ final class SceneView: NSView {
     var tracks: (Info, Int, @escaping (Fetch) -> Void) -> Void = { _, _, _ in }
     /// O que está na prateleira: "recentes", "caixa" (a coleção escolhida) ou "fila".
     private var face = UserDefaults.standard.string(forKey: "prateleira") ?? (UserDefaults.standard.bool(forKey: "playlists") ? "caixa" : "recentes")
-    private var nonSpotify: Bool { let a = s["app"] as? String; return a == "Apple Music" || a == "YouTube Music" }
+    private var nonSpotify: Bool {
+        if let src = s["source"] as? String { return src == "music" || src == "youtube" }
+        let a = s["app"] as? String; return a != nil && a != "Spotifast" && a != "Spotify"
+    }
     private var crates: [Crate] {
         // sem o Spotifast, os recentes são os que o próprio Discko viu tocar
         if nonSpotify { return [Crate(id: "recentes", title: "Recentes", items: recents)] }
@@ -693,7 +696,8 @@ final class SceneView: NSView {
             l.act.enqueue = account == nil || nonSpotify ? nil : { [weak self] in self?.command("enqueue", $0) }
         }
         let now: Info? = s["status"] as? String == "track" ? ["title": s["title"] ?? "", "artist": s["artist"] ?? "", "art": s["art"] ?? "", "agora": true] : nil
-        l.show(crates, line: line, now: now, otherApp: nonSpotify ? (s["app"] as? String) : nil)
+        let other = nonSpotify ? (s["source"] as? String == "youtube" ? "YouTube Music" : (s["app"] as? String ?? "Apple Music")) : nil
+        l.show(crates, line: line, now: now, otherApp: other)
     }
     /// Na direita, sem cobrir o player quando os dois disputam o mesmo canto.
     private func placeLibrary(animated: Bool = false) {
@@ -781,12 +785,13 @@ final class SceneView: NSView {
         swing(viaRest: false); crackle.on = wantsCrackle && on; stir()
         return true
     }
-    private var hasVolume: Bool { s["volume"] != nil }
-    private var hasShuffle: Bool { s["shuffle"] != nil }
-    private var hasRepeat: Bool { s["repeat"] != nil }
+    private var isTrack: Bool { s["status"] as? String == "track" }
+    private var hasVolume: Bool { !isTrack || s["volume"] != nil }
+    private var hasShuffle: Bool { !isTrack || s["shuffle"] != nil }
+    private var hasRepeat: Bool { !isTrack || s["repeat"] != nil }
     private var canSeek: Bool { (s["canSeek"] as? Bool ?? true) && duration > 0 && !asleep }
-    private var canNext: Bool { s["canNext"] as? Bool ?? true }
-    private var canPrev: Bool { s["canPrev"] as? Bool ?? true }
+    private var canNext: Bool { !isTrack || (s["canNext"] as? Bool ?? true) }
+    private var canPrev: Bool { !isTrack || (s["canPrev"] as? Bool ?? true) }
 
     private func showModes() {
         bar.queue.on = library != nil; bar.gear.on = panel != nil; bar.pin.on = pinned; bar.pin.icon(pinned ? "pin.fill" : "pin")

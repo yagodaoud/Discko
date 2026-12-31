@@ -56,7 +56,11 @@ const TABLE: &[(&str, &str)] = &[
     ("Repetir", "Repeat"), ("Repetindo a lista", "Repeating the list"), ("Repetindo esta música", "Repeating this song"), ("Ajustes (Ctrl+,)", "Settings (Ctrl+,)"), ("Biblioteca e fila (Q)", "Library and queue (Q)"),
     ("Buscar (Ctrl+K)", "Search (Ctrl+K)"), ("Ligar o som", "Unmute"), ("Mudo", "Mute"), ("TEMAS DA SALA", "ROOM THEMES"),
     // temas
-    ("Automático", "Automatic"), ("Do álbum", "Album"), ("Manhã", "Morning"), ("Noite", "Night"), ("Chuva", "Rain"), ("Entardecer", "Sunset"), ("Floresta", "Forest"),
+    ("Automático", "Automatic"), ("Do álbum", "Album"), ("Manhã", "Morning"), ("Noite", "Night"), ("Chuva", "Rain"), ("Entardecer", "Sunset"), ("Floresta", "Forest"), ("Hora dourada", "Golden hour"), ("Neve", "Snow"), ("Cidade", "City"),
+    // detalhes da sala
+    ("DETALHES DA SALA", "ROOM DETAILS"), ("Luz do abajur", "Lamp brightness"), ("Tom do abajur", "Lamp warmth"), ("Da foto", "As is"), ("Mais fraca", "Dimmer"), ("Mais forte", "Brighter"), ("Mais frio", "Cooler"), ("Mais quente", "Warmer"),
+    ("Toca-discos", "Turntable"), ("Vinho", "Burgundy"), ("Verde", "Green"), ("Azul", "Blue"), ("Preto", "Black"), ("Madeira", "Wood"), ("Carvalho", "Oak"), ("Freixo", "Ash"), ("Nogueira", "Walnut"), ("Ébano", "Ebony"),
+    ("Clima", "Weather"), ("Do tema", "By theme"), ("Nada", "None"), ("Poeira", "Dust"), ("Voltar ao padrão", "Back to default"), ("Em todos os temas", "In every theme"),
     // sala e relógio
     ("Escolha um disco", "Pick a record"), ("Dê o play numa música e ela toca aqui", "Press play on a song and it plays here"), ("Dê o play no {} e ele toca aqui", "Press play in {} and it plays here"), ("Em pausa · {}", "Paused · {}"),
     // biblioteca

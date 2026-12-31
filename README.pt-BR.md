@@ -31,7 +31,8 @@ O app fala português e inglês. Ele segue o idioma do sistema, e dá pra trocar
 - Acompanha o Spotify e o Spotifast em todos os sistemas, o Apple Music no Mac e qualquer outro app de música no Windows e no Linux
 - Play, pausa, pular, avançar, volume, aleatório e repetir, com seus álbuns recentes na prateleira
 - Letra sincronizada na parede; clique num verso pra pular até ele
-- Cenas de manhã, noite e chuva, ou nas cores da capa do álbum
+- Cenas de manhã, hora dourada, noite, chuva, neve e cidade, ou nas cores da capa do álbum
+- Luz do abajur, cor do toca-discos, madeira e clima do seu jeito em qualquer cena
 - Janela, tela cheia ou um relógio quando a música para
 
 **Fila e busca no Spotify** são opcionais. Precisam de Spotify Premium e de um app seu no Spotify, de graça; o Discko mostra o passo a passo. Não existe servidor do Discko. As letras vêm do [LRCLIB](https://lrclib.net).

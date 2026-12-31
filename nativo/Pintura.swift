@@ -123,7 +123,7 @@ func photo(_ name: String) -> CGImageSource? {
 final class Plate {
     let surface: IOSurface, w: Int, h: Int
 
-    init?(_ cam: Camera, _ name: String, _ wash: Palette?, w: Int, h: Int, crop: CGRect) {
+    init?(_ cam: Camera, _ name: String, _ wash: Palette?, _ decor: Decor, w: Int, h: Int, crop: CGRect) {
         guard let s = Discko.surface(w, h) else { return nil }
         surface = s; self.w = w; self.h = h
         let ok: Bool = autoreleasepool {
@@ -141,9 +141,57 @@ final class Plate {
                 if let front = cam.front { var t = CGAffineTransform(a: z, b: 0, c: 0, d: z, tx: crop.minX, ty: crop.minY); keep = papers.subtracting(front.copy(using: &t)!) }
                 wash.wash(c, CGSize(width: w, height: h), lamp: at(cam.lamp), keep: keep)
             }
+            if !decor.plain { dress(cam, Room.of(name).mask, decor, crop) }
             return true
         }
         if !ok { return nil }
+    }
+
+    /// Troca a tinta do toca-discos, a madeira e a luz do abajur, ponto a ponto, na folha já travada.
+    private func dress(_ cam: Camera, _ mask: String, _ decor: Decor, _ crop: CGRect) {
+        guard let src = photo("mascara-\(cam.name)-\(mask)"), let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else { return }
+        let mw = img.width, mh = img.height, none = Finish(id: "", title: "", gray: 0, tint: (1, 1, 1), swatch: 0)
+        var marks = [UInt8](repeating: 0, count: mw * mh * 4)
+        guard let c = CGContext(data: &marks, width: mw, height: mh, bitsPerComponent: 8, bytesPerRow: mw * 4, space: sRGB, bitmapInfo: bgra) else { return }
+        c.draw(img, in: CGRect(x: 0, y: 0, width: mw, height: mh))
+        let deck = Finish.of(decor.deck, Finish.decks), wood = Finish.of(decor.wood, Finish.woods), bright = Float(decor.bright) / 100, warm = Float(decor.warm) / 100, lit = bright != 0 || warm != 0
+        let tone: (Float, Float, Float) = warm > 0 ? (0.04, -0.10, -0.38) : (-0.10, 0, 0.24), heat = abs(warm)
+        let k = Float(cam.W / crop.width), x0 = Float(crop.minX), y0 = Float(crop.minY), lx = Float(cam.lamp.x), ly = Float(cam.lamp.y), zx = Float(mw) / Float(cam.W), zy = Float(mh) / Float(cam.H)
+        let base = surface.baseAddress.assumingMemoryBound(to: UInt8.self), row = surface.bytesPerRow, w = w, h = h, strips = 24
+        marks.withUnsafeBufferPointer { m in
+            func soft(_ c: Float) -> Float { c < 0.8 ? c : 0.8 + 0.2 * (1 - exp((0.8 - c) / 0.2)) }
+            func paint(_ r: inout Float, _ g: inout Float, _ b: inout Float, _ f: Finish, _ a: Float) {
+                let l = 0.3 * r + 0.59 * g + 0.11 * b
+                r += (soft((r + (l - r) * f.gray) * f.tint.0) - r) * a; g += (soft((g + (l - g) * f.gray) * f.tint.1) - g) * a; b += (soft((b + (l - b) * f.gray) * f.tint.2) - b) * a
+            }
+            DispatchQueue.concurrentPerform(iterations: strips) { n in
+                for y in h * n / strips..<h * (n + 1) / strips {
+                    let py = (Float(y) + 0.5 - y0) * k, my = min(Float(mh) - 1.001, max(0, py * zy - 0.5)), j = Int(my), fy = my - Float(j), dy = (py - ly) * (py - ly), line = base + y * row
+                    for x in 0..<w {
+                        let px = (Float(x) + 0.5 - x0) * k, mx = min(Float(mw) - 1.001, max(0, px * zx - 0.5)), i = Int(mx), fx = mx - Float(i), at = (j * mw + i) * 4
+                        func mark(_ o: Int) -> Float {
+                            let a = Float(m[at + o]), b = Float(m[at + 4 + o]), c = Float(m[at + mw * 4 + o]), d = Float(m[at + mw * 4 + 4 + o])
+                            return (a + (b - a) * fx + (c + (d - c) * fx - a - (b - a) * fx) * fy) / 255
+                        }
+                        let isDeck = deck == nil ? 0 : mark(2), isWood = wood == nil ? 0 : mark(1)
+                        guard lit || isDeck > 0 || isWood > 0 else { continue }
+                        let q = line + x * 4
+                        var b = Float(q[0]) / 255, g = Float(q[1]) / 255, r = Float(q[2]) / 255
+                        if isDeck > 0 { paint(&r, &g, &b, deck ?? none, isDeck) }
+                        if isWood > 0 { paint(&r, &g, &b, wood ?? none, isWood) }
+                        if lit { // a luz cai com a distância e não chega do lado de fora da janela
+                            let f = (1 - mark(0)) / (1 + ((px - lx) * (px - lx) + dy) / 384_400), t = heat * min(1, f * 1.15)
+                            if warm < 0 { let l = 0.3 * r + 0.59 * g + 0.11 * b, u = 0.5 * t; r += (l - r) * u; g += (l - g) * u; b += (l - b) * u } // luz fria tira o laranja
+                            r *= 1 + tone.0 * t; g *= 1 + tone.1 * t; b *= 1 + tone.2 * t
+                            if bright < 0 { let d = 1 + bright * 0.62 * f; r *= d; g *= d; b *= d }
+                            else if bright > 0 { let u = bright * 0.75 * f; r = min(1, r); g = min(1, g); b = min(1, b); r = 1 - (1 - r) * (1 - r * u); g = 1 - (1 - g) * (1 - g * u); b = 1 - (1 - b) * (1 - b * u) }
+                            let m = min(1, 3 * t); r += (soft(r) - r) * m; g += (soft(g) - g) * m; b += (soft(b) - b) * m
+                        }
+                        q[0] = UInt8(min(255, max(0, b * 255 + 0.5))); q[1] = UInt8(min(255, max(0, g * 255 + 0.5))); q[2] = UInt8(min(255, max(0, r * 255 + 0.5)))
+                    }
+                }
+            }
+        }
     }
 
     /// Recorte em pixels da tela, para dar às capas e ao pino a luz real da foto.
@@ -168,7 +216,7 @@ struct Card: Equatable { var title = "", artist = "", album = "" }
 struct Painter {
     let cam: Camera, plate: Plate
     /// Pixel da foto → ponto da janela → pixel da tela.
-    let k: CGFloat, origin: CGPoint, scale: CGFloat, scene: String
+    let k: CGFloat, origin: CGPoint, scale: CGFloat, scene: String, bright: Int
     var px: CGFloat { k * scale }
     func toPx(_ p: CGPoint) -> CGPoint { CGPoint(x: (p.x * k + origin.x) * scale, y: (p.y * k + origin.y) * scale) }
     func toPx(_ r: CGRect) -> CGRect { let o = toPx(r.origin); return CGRect(x: o.x, y: o.y, width: r.width * px, height: r.height * px) }
@@ -241,7 +289,7 @@ struct Painter {
         }
     }
 
-    var dim: CGColor { ["noite": rgba(30, 14, 4, 0.36), "chuva": rgba(8, 16, 24, 0.34)][scene] ?? rgba(0, 0, 0, 0.05) }
+    var dim: CGColor { Room.of(scene).shade ?? rgba(0, 0, 0, 0.05) }
 
     /// Tudo o que gira: reflexos leves do vinil e o selo com a capa, de borda esfumada.
     func disc(_ art: CGImage?) -> IOSurface? {
@@ -256,6 +304,7 @@ struct Painter {
             if let art { c.put(art, CGRect(x: 0, y: 0, width: l, height: l)) }
             else { for (r, f) in [(0.5, 0x7c3527), (0.3, 0xc9643f), (0.14, 0xf0c27a)] as [(CGFloat, Int)] { c.setFillColor(hex(f)); c.fillEllipse(in: CGRect(x: lm.x - r * l, y: lm.y - r * l, width: 2 * r * l, height: 2 * r * l)) } }
             c.setFillColor(dim); c.fill(CGRect(x: 0, y: 0, width: l, height: l))
+            if bright < 0 { c.setFillColor(rgba(0, 0, 0, CGFloat(-bright) / 100 * 0.3)); c.fill(CGRect(x: 0, y: 0, width: l, height: l)) }
             mask(c, [(0, solid), (0.86, solid), (1, clear)], lm, l / 2)
         }
         let warm = { (a: CGFloat) in rgba(255, 240, 220, a) }
@@ -350,7 +399,7 @@ struct Arm {
             line([P(L - 0.02, hw, H + 0.012), P(L, hw + 0.05, H + 0.03)], T * 0.3, 0xd8cdbd)
             g.restoreGState()
             // luz da cena sobre o metal
-            if let d = ["noite": rgba(34, 17, 6, 0.34), "chuva": rgba(8, 16, 24, 0.34)][scene] { g.setBlendMode(.sourceAtop); g.setFillColor(d); g.fill(whole) }
+            if let d = Room.of(scene).shade { g.setBlendMode(.sourceAtop); g.setFillColor(d); g.fill(whole) }
         }
         return out.map { ($0, r) }
     }

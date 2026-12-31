@@ -5,29 +5,21 @@ use base::*;
 use camera::Camera;
 use chrono::Timelike;
 use egui::{Color32, Context, CursorIcon, Galley, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, TextureHandle, TextureId, TextureOptions, Ui, Vec2, pos2, vec2};
-use forno::{Batch, Card, Desk, Geo, Id, Photo, Slot, Tint, Want};
+use cenas::{Air, Photo};
+use forno::{Batch, Card, Desk, Geo, Id, Slot, Want};
 use std::{collections::VecDeque, sync::{Arc, mpsc}, time::Instant};
-use tinta::{Palette, Rgb, ink, mix, rgb};
+use tinta::{Rgb, ink, mix, rgb};
 
+mod ar;
 mod braco;
 mod camera;
+mod cenas;
 mod forno;
 mod letra;
 mod tempo;
 mod tinta;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Theme { pub id: &'static str, pub title: &'static str, pub swatch: [u32; 2] }
-pub const THEMES: &[Theme] = &[
-    Theme { id: "auto", title: "Automático", swatch: [0xf3dfb8, 0x4a2c1a] },
-    Theme { id: "capa", title: "Do álbum", swatch: [0xd8d4cc, 0x55555c] },
-    Theme { id: "manha", title: "Manhã", swatch: [0xfff3da, 0xd9b98a] },
-    Theme { id: "noite", title: "Noite", swatch: [0xffb060, 0x3a2015] },
-    Theme { id: "chuva", title: "Chuva", swatch: [0x9fb6c4, 0x263640] },
-    Theme { id: "entardecer", title: "Entardecer", swatch: [0xff9a4d, 0xb0486e] },
-    Theme { id: "neon", title: "Neon", swatch: [0xff4fc0, 0x5a3fd6] },
-    Theme { id: "floresta", title: "Floresta", swatch: [0xffc070, 0x3f7a52] },
-];
+pub use cenas::{AIRS, DECKS, Decor, Finish, THEMES, Theme, WOODS};
 
 /// Tudo que a sala precisa saber neste quadro.
 pub struct View<'a> {
@@ -37,6 +29,8 @@ pub struct View<'a> {
     /// Na ordem da prateleira, do mais recente (à direita) para o mais antigo.
     pub shelf: &'a [(Item, Option<Pixels>)],
     pub theme: &'a str,
+    /// Tinta, madeira, abajur e clima.
+    pub decor: Decor,
     /// Vazio: sem letra na parede.
     pub verses: &'a [Verse],
 }
@@ -87,8 +81,8 @@ struct Coming { batch: Batch, ready: Vec<(Id, Vec<(Rect, TextureHandle)>)> }
 
 struct Stage {
     desk: Arc<Desk>, oven: mpsc::Receiver<Batch>, asked: Option<Want>, coming: VecDeque<Coming>,
-    scene: Option<(&'static Camera, Photo)>, arm: braco::Arm, light: [(Option<Rgb>, f64); 2],
-    back: Layer, plate: Layer, sleeve: Layer, disc: Layer, pin: Layer, weather: Layer, shelf: [Layer; 4],
+    scene: Option<(&'static Camera, Photo)>, sky: Air, arm: braco::Arm, light: [(Option<Rgb>, f64); 2],
+    back: Layer, plate: Layer, front: Layer, drops: Layer, sleeve: Layer, disc: Layer, pin: Layer, weather: Layer, shelf: [Layer; 4],
     epoch: Instant, clock: tempo::Clock, pace: tempo::Pace, platter: tempo::Platter, swing: tempo::Swing, air: f32, born: f64,
     /// Tamanho pedido e desde quando; capa e prateleira pedidas e desde quando se espera por elas.
     size: (usize, usize, f64), cover: (String, f64), slots: Vec<(String, f64)>,
@@ -117,8 +111,8 @@ impl Stage {
         let (desk, (send, oven), wake) = (Arc::new(Desk::default()), mpsc::channel(), ctx.clone()); let mine = desk.clone();
         std::thread::Builder::new().name("sala".into()).spawn(move || forno::work(mine, send, move || wake.request_repaint())).expect("thread da sala");
         Self {
-            desk, oven, asked: None, coming: VecDeque::new(), scene: None, arm: braco::Arm::new(&camera::LARGA), light: [(None, 0.); 2],
-            back: Layer::default(), plate: Layer::default(), sleeve: Layer::default(), disc: Layer::default(), pin: Layer::default(), weather: Layer::default(), shelf: Default::default(),
+            desk, oven, asked: None, coming: VecDeque::new(), scene: None, sky: Air::Nada, arm: braco::Arm::new(&camera::LARGA), light: [(None, 0.); 2],
+            back: Layer::default(), plate: Layer::default(), front: Layer::default(), drops: Layer::default(), sleeve: Layer::default(), disc: Layer::default(), pin: Layer::default(), weather: Layer::default(), shelf: Default::default(),
             epoch: Instant::now(), clock: Default::default(), pace: Default::default(), platter: Default::default(), swing: Default::default(), air: 0., born: 0.,
             size: (0, 0, 0.), cover: Default::default(), slots: vec![], seen: None, wall: Default::default(), metal: None, tag: Default::default(),
         }
@@ -139,7 +133,7 @@ impl Stage {
         self.platter.step(dt, on); self.air += dt * self.platter.rate;
         let arm = &self.arm; self.swing.step(dt, arm, |ahead| arm.angle(tempo::groove(on, pos + ahead, len)));
         let turning = on || self.platter.rate > 0.; busy |= self.swing.busy() || turning && self.platter.rate < 1.;
-        for l in [&mut self.back, &mut self.plate, &mut self.sleeve, &mut self.disc, &mut self.pin, &mut self.weather].into_iter().chain(&mut self.shelf) { busy |= l.sweep(t) }
+        for l in [&mut self.back, &mut self.plate, &mut self.front, &mut self.drops, &mut self.sleeve, &mut self.disc, &mut self.pin, &mut self.weather].into_iter().chain(&mut self.shelf) { busy |= l.sweep(t) }
 
         // de trás para a frente
         let p = ui.painter().with_clip_rect(area); let (k, o) = cam.fit(area.size()); let map = Map { k, o: area.min + o };
@@ -147,8 +141,12 @@ impl Stage {
         let covered = self.plate.stack.last().is_some_and(|x| x.tiles.iter().fold(Rect::NOTHING, |r, t| r.union(map.rect(t.0))).expand(0.6).contains_rect(area));
         if !covered { stack(&self.back) }
         stack(&self.plate);
+        let fall = |s: &Self, zone: Rect| s.drops.each(t, |x, a| for (_, tex) in &x.tiles { ar::fall(&p.with_clip_rect(zone), s.sky, tex.id(), area, k, s.air, a) });
+        // com janela na foto, neve e chuva caem lá fora e a sala é redesenhada por cima
+        let glass = self.front.stack.last().map(|x| x.tiles.iter().fold(Rect::NOTHING, |r, t| r.union(map.rect(t.0)))).filter(|r| r.is_positive());
+        if let Some(r) = glass { fall(self, r.intersect(area)); stack(&self.front) }
         let e = tempo::smooth(((t - self.light[1].1) / 1.6) as f32); let [was, now] = self.light; let lamp = |d: Rgb| mix(was.0.unwrap_or(d), now.0.unwrap_or(d), e);
-        let (seek, moving) = self.wall.show(ui, map.rect(cam.wall), ((if cam.tall { 50. } else { 46. }) * k).max(13.), lamp([1., 0.66, 0.34]), photo == Photo::Manha,
+        let (seek, moving) = self.wall.show(ui, map.rect(cam.wall), ((if cam.tall { 50. } else { 46. }) * k).max(13.), lamp([1., 0.66, 0.34]), photo.room().day || photo.room().pane,
             v.now.track.as_ref().map_or("", |t| &t.key), v.verses, (pos * 1000.) as u64, t);
         busy |= moving; let mut act = seek.map_or(Act::None, Act::Seek);
         for l in &self.shelf { stack(l) }
@@ -173,8 +171,8 @@ impl Stage {
         let (c, x, y) = cam.plane(); let (sin, cos) = self.platter.angle.sin_cos();
         self.disc.each(t, |d, a| for (_, tex) in &d.tiles { plane(&p, tex.id(), map.at(c), (x * cos + y * sin) * k, (y * cos - x * sin) * k, a) });
         stack(&self.pin); p.add(Shape::Mesh(self.metal(photo, map, 1. / ppp)));
-        if photo != Photo::Manha { lampshade(&p, map.at(cam.lamp), 750. * k, lamp([1., 0.63, 0.27]), tempo::breath(self.air)) }
-        self.blow(&p, area, photo, t);
+        if !photo.room().day { let (c, power) = v.decor.glow(lamp([1., 0.63, 0.27])); lampshade(&p, map.at(cam.lamp), 750. * k, c, power * tempo::breath(self.air)) }
+        self.blow(&p, area, t); if glass.is_none() { fall(self, area) }
 
         let dusk = 1. - tempo::smooth(((t - self.born) / 0.5) as f32); // a primeira cena acende
         if dusk > 0. { busy = true; p.rect_filled(area, 0., Color32::from_rgb(11, 15, 16).gamma_multiply(dusk)); }
@@ -199,11 +197,7 @@ impl Stage {
             let now = chrono::Local::now(); let day = (6..17).contains(&now.hour()); let past = now.minute() * 60 + now.second();
             ctx.request_repaint_after_secs((3601 - past.min(3600)) as f32); if day { "manha" } else { "noite" }
         } else { v.theme };
-        let (photo, tint) = match theme {
-            "manha" => (Photo::Manha, Tint::None), "chuva" => (Photo::Chuva, Tint::None), "capa" => (Photo::Noite, Tint::Album),
-            "entardecer" => (Photo::Noite, Tint::Fixed(Palette::new(0xb0486e, 0xff9a4d, 0.62))), "neon" => (Photo::Chuva, Tint::Fixed(Palette::new(0x5a3fd6, 0xff4fc0, 0.8))),
-            "floresta" => (Photo::Noite, Tint::Fixed(Palette::new(0x3f7a52, 0xffc070, 0.62))), _ => (Photo::Noite, Tint::None),
-        };
+        let (photo, tint) = cenas::look(theme);
         let late = |since: f64| { let left = PATIENCE - (t - since); if left > 0. { ctx.request_repaint_after_secs(left as f32 + 0.01) } left <= 0. };
         // a capa e o texto trocam juntos: enquanto a capa não chega, fica a anterior
         let key = v.now.track.as_ref().map_or("", |t| &t.key); if self.cover.0 != key { self.cover = (key.to_owned(), t) }
@@ -216,7 +210,7 @@ impl Stage {
             if pic.is_none() && item.art != Art::None && !late(self.slots[i].1) { return self.asked.as_ref().and_then(|a| a.shelf.get(i).cloned()).flatten() }
             Some(pic.clone())
         }).collect();
-        let want = Want { geo, photo, tint, cover, card, shelf };
+        let want = Want { geo, photo, tint, decor: v.decor, cover, card, shelf };
         if self.asked.as_ref().is_none_or(|a| !a.same(&want)) { self.asked = Some(want.clone()); self.desk.put(want) }
     }
 
@@ -229,7 +223,7 @@ impl Stage {
                 if c.ready.last().is_none_or(|r| r.0 != p.id) { c.ready.push((p.id, vec![])); p.tiles.reverse() }
                 while let Some((r, img)) = p.tiles.pop() {
                     left -= (img.pixels().len() * 4) as isize;
-                    let how = TextureOptions { mipmap_mode: (p.id == Id::Disc).then_some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
+                    let how = TextureOptions { mipmap_mode: (p.id == Id::Disc).then_some(egui::TextureFilter::Linear), wrap_mode: if p.id == Id::Air { egui::TextureWrapMode::Repeat } else { egui::TextureWrapMode::ClampToEdge }, ..TextureOptions::LINEAR };
                     c.ready.last_mut().unwrap().1.push((r, ctx.load_texture("sala", img, how)));
                     if left <= 0 { return true }
                 }
@@ -240,10 +234,11 @@ impl Stage {
                 if self.scene.is_none_or(|s| !std::ptr::eq(s.0, cam)) { self.arm = braco::Arm::new(cam); self.swing = tempo::Swing::at(self.arm.angle(braco::REST)); self.metal = None; self.seen = None }
                 if first { self.born = t } self.scene = Some((cam, photo));
             }
+            self.sky = batch.sky;
             if let Some(l) = batch.light { self.light = [if cut { (l, 0.) } else { self.light[1] }, (l, if cut { -9. } else { t })] }
             for (id, tiles) in ready {
                 let (layer, fade) = match id {
-                    Id::Back => (&mut self.back, 1.6), Id::Plate => (&mut self.plate, 1.6), Id::Pin => (&mut self.pin, 1.6), Id::Weather => (&mut self.weather, 1.6),
+                    Id::Back => (&mut self.back, 1.6), Id::Plate => (&mut self.plate, 1.6), Id::Front => (&mut self.front, 1.6), Id::Air => (&mut self.drops, 0.), Id::Pin => (&mut self.pin, 1.6), Id::Weather => (&mut self.weather, 1.6),
                     Id::Sleeve => (&mut self.sleeve, 0.75), Id::Disc => (&mut self.disc, 0.75), Id::Shelf(i) => (&mut self.shelf[i], 0.75),
                 };
                 layer.put(Tex { tiles, card: batch.card.clone(), since: t }, if cut { 0. } else { fade });
@@ -302,14 +297,14 @@ impl Stage {
     fn metal(&mut self, photo: Photo, map: Map, soft: f32) -> Arc<Mesh> {
         let new = [self.swing.angle, self.swing.height, map.k, map.o.x, map.o.y, photo as u8 as f32 + soft];
         if let Some((old, m)) = &self.metal && old[1..] == new[1..] && self.arm.travel(old[0] - new[0]) * map.k < soft * 0.05 { return m.clone() }
-        let m = Arc::new(self.arm.mesh(new[0], new[1], |p| map.at(p), map.k, soft, photo.metal())); self.metal = Some((new, m.clone())); m
+        let m = Arc::new(self.arm.mesh(new[0], new[1], |p| map.at(p), map.k, soft, photo.room().shade.unwrap_or(([0.; 3], 0.)))); self.metal = Some((new, m.clone())); m
     }
 
     /// Folhas ao vento no canto, ou chuva escorrendo.
-    fn blow(&self, p: &Painter, area: Rect, photo: Photo, t: f64) {
+    fn blow(&self, p: &Painter, area: Rect, t: f64) {
         let v = area.width().max(area.height());
         self.weather.each(t, |x, a| for (_, tex) in &x.tiles {
-            if photo == Photo::Chuva { plane(p, tex.id(), area.center() + vec2(0., 0.036 * v * (2. * tempo::sway(self.air, 24.) - 1.)), vec2(0.6 * v, 0.), vec2(0., 0.6 * v), 0.24 * a) }
+            if self.sky == Air::Gotas { plane(p, tex.id(), area.center() + vec2(0., 0.036 * v * (2. * tempo::sway(self.air, 24.) - 1.)), vec2(0.6 * v, 0.), vec2(0., 0.6 * v), 0.24 * a) }
             else {
                 let e = tempo::sway(self.air, 11.); let r = (-1.3 + 2.8 * e).to_radians(); let s = 0.42 * v * (1. + 0.025 * e); let (x, y) = (Vec2::angled(r) * s, Vec2::angled(r + std::f32::consts::FRAC_PI_2) * s);
                 plane(p, tex.id(), area.right_top() + vec2(0.06 * v, -0.06 * v) - x + y, x, y, 0.5 * a);

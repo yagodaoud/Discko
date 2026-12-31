@@ -49,6 +49,8 @@ enum PhotoScene {
     LibraryDisconnected,
     LibraryFailed,
     Settings,
+    /// A sala com um tema.
+    Room(&'static str),
     OnboardingWelcome,
     OnboardingSource,
     OnboardingSpotify,
@@ -127,6 +129,16 @@ impl PhotoRunner {
             }
         }
 
+        // Por último, porque trocam a foto da sala
+        for (file, theme) in [("14_dourada", "dourada"), ("15_neve", "neve"), ("16_cidade", "cidade")] {
+            shots.push(PhotoShot {
+                file: format!("1440x900_{file}.png"),
+                width: 1440,
+                height: 900,
+                scene: PhotoScene::Room(theme),
+            });
+        }
+
         Self {
             dir,
             shots,
@@ -148,6 +160,7 @@ pub struct DisckoApp {
 
     // Preferências
     theme_id: String,
+    decor: sala::Decor,
     chosen_source: Option<String>,
     show_lyrics: bool,
     pinned: bool,
@@ -209,6 +222,12 @@ impl DisckoApp {
             .pref("tema")
             .filter(|t| sala::THEMES.iter().any(|x| x.id == t))
             .unwrap_or_else(|| "auto".into());
+        let mut decor = sala::Decor::default();
+        for key in sala::Decor::KEYS {
+            if let Some(v) = cfg.cloud.pref(key) {
+                decor.set(key, &v);
+            }
+        }
         let chosen_source = cfg
             .cloud
             .pref("fonte")
@@ -262,6 +281,7 @@ impl DisckoApp {
             activate_flag: cfg.activate_flag,
 
             theme_id,
+            decor,
             chosen_source,
             show_lyrics,
             pinned,
@@ -768,6 +788,7 @@ impl DisckoApp {
         self.pinned = false;
         self.photo_update = false;
         self.theme_id = "noite".into();
+        self.decor = sala::Decor::default();
 
         if let Some(f) = &mut self.fake {
             f.force_disconnected = false;
@@ -777,6 +798,7 @@ impl DisckoApp {
 
         match scene {
             PhotoScene::RoomBar => {}
+            PhotoScene::Room(theme) => self.theme_id = theme.into(),
             PhotoScene::Update => self.photo_update = true,
             PhotoScene::ThemePopover => {
                 self.bar.theme_popover = true;
@@ -938,7 +960,10 @@ impl DisckoApp {
                         return;
                     }
                     let next = &runner.shots[runner.index];
-                    runner.phase = if runner.last_size == (next.width, next.height) {
+                    runner.phase = if matches!(next.scene, PhotoScene::Room(_)) {
+                        // espera a foto nova assar e a passagem acabar
+                        PhotoPhase::Warmup(Instant::now() + Duration::from_secs(2))
+                    } else if runner.last_size == (next.width, next.height) {
                         PhotoPhase::Prepare(2)
                     } else {
                         PhotoPhase::Resize(5)
@@ -1144,6 +1169,7 @@ impl eframe::App for DisckoApp {
                 cover,
                 shelf: &shelf,
                 theme: &self.theme_id,
+                decor: self.decor,
                 verses: &verses,
             };
             self.room.show(ui, &view)
@@ -1381,6 +1407,7 @@ impl eframe::App for DisckoApp {
             let sview = SettingsView {
                 language: &language,
                 theme_id: &self.theme_id,
+                decor: self.decor,
                 chosen_source: self.chosen_source.as_deref(),
                 sources: &sources,
                 show_lyrics: self.show_lyrics,
@@ -1401,6 +1428,14 @@ impl eframe::App for DisckoApp {
                 SettingsAction::SelectTheme(id) => {
                     self.theme_id = id.to_string();
                     self.cloud.set_pref("tema", id);
+                }
+                SettingsAction::SetDecor(d, keep) => {
+                    self.decor = d;
+                    if keep {
+                        for key in sala::Decor::KEYS {
+                            self.cloud.set_pref(key, &d.get(key));
+                        }
+                    }
                 }
                 SettingsAction::SelectSource(id) => self.choose_source(id),
                 SettingsAction::SetLyrics(on) => {

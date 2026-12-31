@@ -2,9 +2,10 @@
 //!   foto --capas <pasta> --tema noite --tam 1440x900 --estado tocando --png saida.png   grava uma foto e fecha
 //!   foto … --medir 10                                                                 conta os quadros por segundo
 //! Estados: tocando, pausado, letra, semcapa, vazio, prateleira, palavra. Outros: --espera s, --escala n, --troca (muda música, tema e tamanho sozinho).
+//! Detalhes da sala: --decor toca=verde,madeira=clara,clima=neve,luz_abajur=-60,tom_abajur=40; --depois … troca por estes no meio.
 use base::*;
 use eframe::egui;
-use sala::{Room, View};
+use sala::{Decor, Room, View};
 use std::{collections::HashMap, sync::Arc, time::{Duration, Instant}};
 
 struct Foto { room: Room, a: HashMap<String, String>, now: Playback, covers: Vec<Pixels>, shelf: Vec<(Item, Option<Pixels>)>, verses: Vec<Verse>, born: Instant, frames: u32, spent: f64, worst: f64, last: Instant, mark: Option<(Instant, u32)>, gap: f64, asked: bool, step: u64, theme: String, mouse: u32, beat: Instant }
@@ -48,13 +49,13 @@ impl eframe::App for Foto {
         if let Some(z) = self.a.get("escala").and_then(|s| s.parse().ok()) { ctx.set_pixels_per_point(z) }
         if self.a.contains_key("troca") && age as u64 / 2 != self.step {
             self.step = age as u64 / 2; let i = self.step as usize; let t = self.now.track.get_or_insert_default(); (t.key, t.title) = (format!("x{i}"), format!("Música {i}"));
-            self.now.position_ms = 0; self.now.at = Instant::now(); self.theme = ["noite", "neon", "manha", "capa", "chuva", "entardecer"][i / 2 % 6].into();
+            self.now.position_ms = 0; self.now.at = Instant::now(); self.theme = ["noite", "neve", "neon", "manha", "cidade", "capa", "chuva", "dourada", "entardecer"][i / 2 % 9].into();
             if i % 5 == 4 { ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(900. + 40. * (i % 9) as f32, 700.))) }
         }
         let c = if state == "semcapa" || state == "vazio" { None } else { Some(self.covers[self.step as usize % 7].clone()) };
         // `nada`: só a janela, sem a sala, para saber quanto custa o quadro em si
         if state == "nada" { ui.painter().rect_filled(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(50. + (age as f32 * 60.) % 200., 50.)), 0., egui::Color32::RED); ctx.request_repaint() }
-        let act = if state == "nada" { sala::Act::None } else { self.room.show(ui, &View { now: &self.now, cover: c, shelf: &self.shelf, theme: &self.theme, verses: &self.verses }) };
+        let act = if state == "nada" { sala::Act::None } else { self.room.show(ui, &View { now: &self.now, cover: c, shelf: &self.shelf, theme: &self.theme, decor: self.a.get("depois").filter(|_| age > 3.).or(self.a.get("decor")).map_or(Decor::default(), |l| { let mut d = Decor::default(); for (k, v) in l.split(',').filter_map(|p| p.split_once('=')) { d.set(k, v) } d }), verses: &self.verses }) };
         if act != sala::Act::None { println!("{act:?}") }
         self.spent += begin.elapsed().as_secs_f64(); self.worst = self.worst.max(begin.elapsed().as_secs_f64()); self.frames += 1;
         if let Some((_, n)) = self.mark && self.frames > n + 1 { self.gap = self.gap.max(self.last.elapsed().as_secs_f64()) } self.last = Instant::now();

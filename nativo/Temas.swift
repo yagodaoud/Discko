@@ -1,6 +1,6 @@
 import AppKit
 
-// MARK: - Temas: uma das três fotos, com ou sem banho de cor
+// MARK: - Temas: uma das fotos, com ou sem banho de cor
 
 /// Duas cores: a do ambiente e a da luz.
 struct Palette: Equatable {
@@ -58,16 +58,59 @@ struct Palette: Equatable {
 
 /// Gosto pessoal, em porcentagem, guardado nos Ajustes.
 struct Taste: Equatable {
-    var crackle = 50, tint = 70, dark = 86, title = true
+    var crackle = 50, tint = 70, dark = 86, title = true, decor = Decor()
     init() {}
     init(_ p: UserDefaults) {
         crackle = p.object(forKey: "chiadoVolume") as? Int ?? crackle; tint = p.object(forKey: "forcaCor") as? Int ?? tint
-        dark = p.object(forKey: "escuro") as? Int ?? dark; title = !p.bool(forKey: "semTitulo")
+        dark = p.object(forKey: "escuro") as? Int ?? dark; title = !p.bool(forKey: "semTitulo"); decor = Decor(p)
     }
+}
+
+/// Detalhes da sala que valem em qualquer tema. Vazio, zero e "auto" são a foto como ela é.
+struct Decor: Equatable {
+    var deck = "", wood = "", air = "auto", bright = 0, warm = 0
+    static let keys = ["toca", "madeira", "clima", "luzAbajur", "tomAbajur"]
+    init() {}
+    init(_ p: UserDefaults) {
+        deck = p.string(forKey: "toca") ?? deck; wood = p.string(forKey: "madeira") ?? wood; air = p.string(forKey: "clima") ?? air
+        bright = min(100, max(-100, p.integer(forKey: "luzAbajur"))); warm = min(100, max(-100, p.integer(forKey: "tomAbajur")))
+    }
+    /// O que muda na foto. O clima fica por cima dela.
+    var paint: Decor { var d = self; d.air = "auto"; return d }
+    var plain: Bool { paint == Decor() }
+}
+
+/// Acabamento: quanto da cor original sai e por quanto o resto é multiplicado.
+struct Finish {
+    let id, title: String, gray: Float, tint: (Float, Float, Float), swatch: Int
+    /// Tinta nova sobre o vinho do toca-discos, que tem brilho médio `base`.
+    private static func ink(_ id: String, _ title: String, _ c: Int, _ base: Float, _ swatch: Int) -> Finish {
+        Finish(id: id, title: title, gray: 1, tint: (Float(c >> 16 & 255) / 255 / base, Float(c >> 8 & 255) / 255 / base, Float(c & 255) / 255 / base), swatch: swatch)
+    }
+    static let decks = [Finish(id: "", title: "Vinho", gray: 0, tint: (1, 1, 1), swatch: 0x7a2320), ink("verde", "Verde", 0x33473c, 0.21, 0x3f6b57), ink("azul", "Azul", 0x2f3b50, 0.21, 0x40598a), ink("preto", "Preto", 0x1d1b1b, 0.19, 0x1d1b1b)]
+    static let woods = [Finish(id: "", title: "Carvalho", gray: 0, tint: (1, 1, 1), swatch: 0xb98a5c), Finish(id: "clara", title: "Freixo", gray: 0.5, tint: (1.08, 1.10, 1.16), swatch: 0xd6c8b4),
+                        Finish(id: "nogueira", title: "Nogueira", gray: 0.22, tint: (0.57, 0.47, 0.40), swatch: 0x6b452c), Finish(id: "ebano", title: "Ébano", gray: 0.55, tint: (0.27, 0.26, 0.27), swatch: 0x2c2827)]
+    static func of(_ id: String, _ all: [Finish]) -> Finish? { id.isEmpty ? nil : all.first { $0.id == id } }
+}
+
+/// Uma foto da sala, em pé e deitada (alta-<id>.webp e larga-<id>.webp), e tudo o que muda com ela.
+struct Room {
+    /// `shade` escurece selo e braço; `mask` diz onde estão toca-discos (vermelho), madeira (verde) e vidro (azul); `pane` é a foto com janela.
+    let id, air, mask: String, day, pane: Bool, shade: CGColor?
+    static let all = [
+        Room(id: "manha", air: "folhas", mask: "manha", day: true, pane: false, shade: nil),
+        Room(id: "noite", air: "nada", mask: "manha", day: false, pane: false, shade: rgba(30, 14, 4, 0.36)),
+        Room(id: "chuva", air: "chuva", mask: "manha", day: false, pane: false, shade: rgba(8, 16, 24, 0.34)),
+        Room(id: "dourada", air: "poeira", mask: "dourada", day: true, pane: false, shade: rgba(60, 24, 4, 0.14)),
+        Room(id: "neve", air: "neve", mask: "neve", day: false, pane: true, shade: rgba(12, 14, 22, 0.30)),
+        Room(id: "cidade", air: "nada", mask: "cidade", day: false, pane: true, shade: rgba(12, 9, 14, 0.36)),
+    ]
+    static func of(_ id: String) -> Room { all.first { $0.id == id } ?? all[1] }
 }
 
 struct Theme {
     let id, title, photo: String, palette: Palette?, swatch: [Int]
+    var room: Room { Room.of(photo) }
     /// "auto" escolhe manhã ou noite; "capa" recebe a cor do álbum.
     static let all = [
         Theme(id: "auto", title: "Automático", photo: "noite", palette: nil, swatch: [0xf3dfb8, 0x4a2c1a]),
@@ -75,9 +118,12 @@ struct Theme {
         Theme(id: "manha", title: "Manhã", photo: "manha", palette: nil, swatch: [0xfff3da, 0xd9b98a]),
         Theme(id: "noite", title: "Noite", photo: "noite", palette: nil, swatch: [0xffb060, 0x3a2015]),
         Theme(id: "chuva", title: "Chuva", photo: "chuva", palette: nil, swatch: [0x9fb6c4, 0x263640]),
+        Theme(id: "dourada", title: "Hora dourada", photo: "dourada", palette: nil, swatch: [0xffc98a, 0xb9693c]),
+        Theme(id: "neve", title: "Neve", photo: "neve", palette: nil, swatch: [0xe6eef6, 0x5f7690]),
+        Theme(id: "cidade", title: "Cidade", photo: "cidade", palette: nil, swatch: [0xf0b56a, 0x141a2c]),
         Theme(id: "entardecer", title: "Entardecer", photo: "noite", palette: Palette(0xb0486e, 0xff9a4d, 0.62), swatch: [0xff9a4d, 0xb0486e]),
         Theme(id: "neon", title: "Neon", photo: "chuva", palette: Palette(0x5a3fd6, 0xff4fc0, 0.8), swatch: [0xff4fc0, 0x5a3fd6]),
         Theme(id: "floresta", title: "Floresta", photo: "noite", palette: Palette(0x3f7a52, 0xffc070, 0.62), swatch: [0xffc070, 0x3f7a52]),
     ]
-    static func of(_ id: String) -> Theme { all.first { $0.id == id } ?? all[3] }
+    static func of(_ id: String) -> Theme { all.first { $0.id == id } ?? of("noite") }
 }

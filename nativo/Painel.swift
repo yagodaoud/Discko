@@ -73,6 +73,28 @@ final class Panel: NSView {
         flip("Por cima da barra do Mac", "Em tela cheia, a sala vai até o topo", !p.bool(forKey: "barraDoMac")) { p.set(!$0, forKey: "barraDoMac"); app.configure() }
         flip("Player sempre visível", nil, p.bool(forKey: "fixo")) { app.view.pin($0) }; shut()
 
+        open("Detalhes da sala"); let d = taste.decor
+        let reset = GlassButton("Voltar ao padrão", size: 12) { [weak self] in Decor.keys.forEach { p.removeObject(forKey: $0) }; app.configure(); self?.fill() }; reset.on = d != Decor()
+        func keep(_ v: Any, _ key: String) { p.set(v, forKey: key); app.configure(); reset.on = Decor(p) != Decor() }
+        /// De -100 a 100, e o meio segura o controle: é a foto como ela é.
+        func both(_ f: CGFloat) -> Int { let n = Int((f * 200).rounded()) - 100; return abs(n) < 7 ? 0 : n }
+        func say(_ f: CGFloat, _ less: String, _ more: String) -> String { let n = both(f); return n == 0 ? tr("Da foto") : "\(tr(n < 0 ? less : more)) \(abs(n))%" }
+        slide("Luz do abajur", CGFloat(d.bright + 100) / 200, { say($0, "Mais fraca", "Mais forte") }) { keep(both($0), "luzAbajur") }
+        slide("Tom do abajur", CGFloat(d.warm + 100) / 200, { say($0, "Mais frio", "Mais quente") }) { keep(both($0), "tomAbajur") }
+        func paints(_ name: String, _ all: [Finish], _ now: String, _ key: String) {
+            let row = Page(frame: CGRect(x: 0, y: 0, width: CGFloat(all.count) * 34, height: 34))
+            for (i, f) in all.enumerated() { row.addSubview(PaintButton(frame: CGRect(x: CGFloat(i) * 34, y: 0, width: 34, height: 34), f, on: f.id == now) { [weak self] in keep(f.id, key); self?.fill() }) }
+            line(name, all.first { $0.id == now }?.title ?? all[0].title, row)
+        }
+        paints("Toca-discos", Finish.decks, d.deck, "toca"); paints("Madeira", Finish.woods, d.wood, "madeira")
+        let sky = words(tr("Clima"), 13, .medium, 0.95); sky.frame.origin = CGPoint(x: 14, y: cy + 10); card.addSubview(sky); cy += 32
+        let airs = [("Do tema", "auto", "sparkles"), ("Nada", "nada", "circle.slash"), ("Chuva", "chuva", "cloud.rain"), ("Neve", "neve", "snowflake"), ("Poeira", "poeira", "sun.max")], aw = (cw - 20) / CGFloat(airs.count)
+        for (i, (name, id, icon)) in airs.enumerated() {
+            let b = AppButton(frame: CGRect(x: 10 + CGFloat(i) * aw, y: cy, width: aw, height: 74)); b.set(tr(name), NSImage(systemSymbolName: icon, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 19, weight: .regular)), on: d.air == id, small: true) { [weak self] in keep(id, "clima"); self?.fill() }
+            card.addSubview(b)
+        }
+        cy += 80; line("Em todos os temas", nil, reset); shut()
+
         open("Letra e som")
         flip("Letra na parede", "Clique num verso pra pular até ele", p.bool(forKey: "letra")) { p.set($0, forKey: "letra"); app.configure() }
         flip("Chiado de vinil", nil, p.bool(forKey: "crackle")) { p.set($0, forKey: "crackle"); app.configure() }
@@ -100,14 +122,30 @@ final class Panel: NSView {
 
 private final class AppButton: NSButton {
     private var act: () -> Void = {}
-    func set(_ t: String, _ icon: NSImage?, on: Bool, _ act: @escaping () -> Void) {
+    func set(_ t: String, _ icon: NSImage?, on: Bool, small: Bool = false, _ act: @escaping () -> Void) {
         self.act = act; target = self; action = #selector(fire); isBordered = false; title = ""; wantsLayer = true; focusRingType = .none; setAccessibilityLabel(t)
         layer?.cornerRadius = 13; layer?.backgroundColor = rgba(255, 236, 210, on ? 0.2 : 0)
-        let pic = NSImageView(image: icon ?? NSImage()), n = words(t, 10.5, on ? .semibold : .medium, on ? 1 : 0.7); pic.contentTintColor = Bar.amber; pic.imageScaling = .scaleProportionallyUpOrDown
+        let pic = NSImageView(image: icon ?? NSImage()), n = words(t, 10.5, on ? .semibold : .medium, on ? 1 : 0.7); pic.contentTintColor = Bar.amber; pic.imageScaling = small ? .scaleNone : .scaleProportionallyUpOrDown
         pic.frame = CGRect(x: bounds.midX - 18, y: 8, width: 36, height: 36); n.alignment = .center; n.frame = CGRect(x: 0, y: 51, width: bounds.width, height: 14); addSubview(pic); addSubview(n)
     }
     override var isFlipped: Bool { true }
     override func hitTest(_ p: NSPoint) -> NSView? { isEnabled && frame.contains(p) ? self : nil }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     @objc private func fire() { act() }
+}
+
+/// Bolinha de acabamento: a cor do toca-discos ou da madeira.
+private final class PaintButton: NSButton {
+    private var act: () -> Void = {}
+    init(frame: NSRect, _ f: Finish, on: Bool, _ act: @escaping () -> Void) {
+        super.init(frame: frame); self.act = act; target = self; action = #selector(fire); isBordered = false; title = ""; wantsLayer = true; focusRingType = .none; setAccessibilityLabel(tr(f.title)); toolTip = tr(f.title)
+        let halo = CALayer(), dot = CALayer(); halo.frame = bounds.insetBy(dx: 2, dy: 2); halo.cornerRadius = 15; halo.borderWidth = 2; halo.borderColor = rgba(255, 255, 255, on ? 0.95 : 0)
+        dot.frame = bounds.insetBy(dx: 6, dy: 6); dot.cornerRadius = 11; dot.backgroundColor = hex(f.swatch); dot.borderWidth = 0.5; dot.borderColor = rgba(255, 255, 255, 0.35); layer?.addSublayer(halo); layer?.addSublayer(dot)
+    }
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+    override func hitTest(_ p: NSPoint) -> NSView? { frame.contains(p) ? self : nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    @objc private func fire() { act() }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 }

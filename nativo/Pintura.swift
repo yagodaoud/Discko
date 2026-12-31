@@ -15,8 +15,10 @@ struct Camera {
     let sleeve: [CGPoint]
     let shelf: [[CGPoint]]
     let tall: Bool
+    /// Só nos temas de fora.
+    var own: Own?
     /// Pedaço livre de parede, onde entra a letra.
-    var wall: CGRect { tall ? CGRect(x: 197, y: 955, width: 1140, height: 235) : CGRect(x: 690, y: 548, width: 760, height: 400) }
+    var wall: CGRect { own != nil ? own!.wall : tall ? CGRect(x: 197, y: 955, width: 1140, height: 235) : CGRect(x: 690, y: 548, width: 760, height: 400) }
 
     func at(_ X: CGFloat, _ Z: CGFloat, _ h: CGFloat = 0) -> CGPoint {
         let w = 1 - k * Z - k2 * h
@@ -25,6 +27,7 @@ struct Camera {
 
     /// Primeiro plano que passa na frente da capa na foto em pé: disco, tampo e pino do braço.
     var front: CGPath? {
+        guard own == nil else { return own!.cut }
         guard tall else { return nil }
         let p = CGMutablePath()
         func l(_ x: CGFloat, _ y: CGFloat) { p.addLine(to: CGPoint(x: x, y: y)) }
@@ -127,7 +130,7 @@ final class Plate {
         guard let s = Discko.surface(w, h) else { return nil }
         surface = s; self.w = w; self.h = h
         let ok: Bool = autoreleasepool {
-            guard let src = photo("\(cam.name)-\(name)"), let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else { return false }
+            guard let img = cam.own.map({ $0.image ?? $0.file.flatMap(Picture.open) }) ?? photo("\(cam.name)-\(name)").flatMap({ CGImageSourceCreateImageAtIndex($0, 0, [kCGImageSourceShouldCache: false] as CFDictionary) }) else { return false }
             s.lock(options: [], seed: nil); defer { s.unlock(options: [], seed: nil) }
             guard let c = CGContext(data: s.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: s.bytesPerRow, space: sRGB, bitmapInfo: bgra) else { return false }
             c.interpolationQuality = .high
@@ -136,7 +139,7 @@ final class Plate {
                 c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: 1, y: -1)
                 let z = crop.width / cam.W, papers = CGMutablePath()
                 func at(_ p: CGPoint) -> CGPoint { CGPoint(x: crop.minX + p.x * z, y: crop.minY + p.y * z) }
-                for q in cam.shelf + [cam.sleeve] { papers.addLines(between: q.map(at)); papers.closeSubpath() }
+                for q in (cam.own?.shelfPaper == false ? [] : cam.shelf) + (cam.own?.paper == false ? [] : [cam.sleeve]) { papers.addLines(between: q.map(at)); papers.closeSubpath() }
                 var keep: CGPath = papers
                 if let front = cam.front { var t = CGAffineTransform(a: z, b: 0, c: 0, d: z, tx: crop.minX, ty: crop.minY); keep = papers.subtracting(front.copy(using: &t)!) }
                 wash.wash(c, CGSize(width: w, height: h), lamp: at(cam.lamp), keep: keep)
@@ -177,6 +180,7 @@ struct Painter {
     /// A capa é multiplicada pelo papel branco da foto: herda a luz de verdade.
     func cover(_ art: CGImage?, _ quad: [CGPoint], card: Card? = nil) -> (IOSurface, CGRect)? {
         let q = quad.map(toPx), xs = q.map(\.x), ys = q.map(\.y)
+        if let own = cam.own, case let paper = card == nil ? own.shelfPaper : own.paper, !paper || Quad.skewed(q) { return poster(art, q, card: card, paper: paper) }
         let exact = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!), box = exact.integral
         let img = sheet(Int(box.width), Int(box.height)) { c in
             c.translateBy(x: -box.minX, y: -box.minY)
@@ -194,24 +198,26 @@ struct Painter {
         return img.map { ($0, box) }
     }
 
-    private func fallback(_ c: CGContext, _ r: CGRect) {
+    func fallback(_ c: CGContext, _ r: CGRect) {
         c.saveGState(); c.translateBy(x: r.minX, y: r.minY); c.scaleBy(x: r.width, y: r.height)
         c.drawLinearGradient(gradient([(0, hex(0xc9643f)), (0.48, hex(0xc9643f)), (0.483, hex(0x7c3527)), (0.7, hex(0x7c3527)), (0.703, hex(0x45242a)), (1, hex(0x45242a))]),
                              start: .init(x: 0.4, y: 0), end: .init(x: 0.6, y: 1), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
         c.setFillColor(hex(0xf0c27a)); c.fillEllipse(in: CGRect(x: 0.53, y: 0.19, width: 0.3, height: 0.3)); c.restoreGState()
     }
 
-    private func print(_ card: Card, _ c: CGContext, _ r: CGRect) {
+    func print(_ card: Card, _ c: CGContext, _ r: CGRect) {
         guard !card.title.isEmpty else { return }
         let ink = { (a: CGFloat) in rgba(10, 6, 4, a) }
-        let g = cam.tall ? gradient([(0.28, ink(0)), (0.52, ink(0.55)), (0.8, ink(0.86)), (1, ink(0.86))]) : gradient([(0.45, ink(0)), (0.7, ink(0.55)), (1, ink(0.86))])
+        let g = cam.front != nil ? gradient([(0.28, ink(0)), (0.52, ink(0.55)), (0.8, ink(0.86)), (1, ink(0.86))]) : gradient([(0.45, ink(0)), (0.7, ink(0.55)), (1, ink(0.86))])
         c.drawLinearGradient(g, start: CGPoint(x: 0, y: r.minY), end: CGPoint(x: 0, y: r.maxY), options: [])
         let old = NSGraphicsContext.current; NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true); defer { NSGraphicsContext.current = old }
         for l in lines(card, r) { l.text.draw(with: l.frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine]) }
     }
     /// Cada linha impressa na capa, em pixels: 0 título, 1 artista, 2 álbum.
     private func lines(_ card: Card, _ r: CGRect) -> [(id: Int, text: NSAttributedString, frame: CGRect, pt: CGFloat)] {
-        let width = r.width - 80 * px; var y = r.maxY - (cam.tall ? 162 : 36) * px, out: [(id: Int, text: NSAttributedString, frame: CGRect, pt: CGFloat)] = []
+        // numa capa de outro tamanho, a letra acompanha
+        let fit = cam.own == nil ? 1 : r.width / (self.px * (cam.tall ? 692 : 604)), px = self.px * (abs(fit - 1) < 0.05 ? 1 : min(1.6, max(0.4, fit)))
+        let width = r.width - 80 * px; var y = r.maxY - (cam.front != nil ? 162 : 36) * px, out: [(id: Int, text: NSAttributedString, frame: CGRect, pt: CGFloat)] = []
         func line(_ id: Int, _ s: String, _ size: CGFloat, _ least: CGFloat, _ weight: NSFont.Weight, _ alpha: CGFloat, _ height: CGFloat, _ lines: CGFloat, _ gap: CGFloat) {
             guard !s.isEmpty else { return }
             let pt = max(size * px, least * scale), p = NSMutableParagraphStyle(), h = (pt * height).rounded()
@@ -228,14 +234,18 @@ struct Painter {
     }
     /// Onde estão as palavras na janela, uma caixa por linha de texto, e a altura do sublinhado de cada uma.
     func words(on quad: [CGPoint], _ card: Card) -> [(id: Int, rows: [CGRect], under: [CGFloat], thick: CGFloat)] {
-        let q = quad.map(toPx), xs = q.map(\.x), ys = q.map(\.y), r = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+        let q = quad.map(toPx), xs = q.map(\.x), ys = q.map(\.y), z = Quad.size(q), bent = cam.own != nil && Quad.skewed(q) ? Quad.warp(q) : nil, r = bent != nil ? CGRect(origin: .zero, size: z) : CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
         return lines(card, r).map { l in
             let store = NSTextStorage(attributedString: l.text), m = NSLayoutManager(), box = NSTextContainer(size: CGSize(width: l.frame.width, height: l.frame.height + 1))
             box.lineFragmentPadding = 0; box.lineBreakMode = .byTruncatingTail; m.addTextContainer(box); store.addLayoutManager(m); m.ensureLayout(for: box)
             var rows: [CGRect] = [], under: [CGFloat] = []
             m.enumerateLineFragments(forGlyphRange: m.glyphRange(for: box)) { whole, used, _, range, _ in
                 let base = l.frame.minY + whole.minY + m.location(forGlyphAt: range.location).y + l.pt * 0.13
-                rows.append(self.frame(CGRect(x: l.frame.minX + used.minX, y: l.frame.minY + whole.minY, width: used.width, height: whole.height))); under.append(base / self.scale)
+                let row = CGRect(x: l.frame.minX + used.minX, y: l.frame.minY + whole.minY, width: used.width, height: whole.height)
+                if let bent { // capa em perspectiva: a caixa que cobre a linha
+                    let b = Quad.box(Quad.of(row).map { bent(CGPoint(x: $0.x / z.width, y: $0.y / z.height)) }); rows.append(self.frame(b)); under.append(b.maxY / self.scale); return
+                }
+                rows.append(self.frame(row)); under.append(base / self.scale)
             }
             return (l.id, rows, under, max(1, l.pt * 0.055 / scale))
         }
@@ -282,7 +292,8 @@ struct Painter {
             p.addCurve(to: CGPoint(x: r - 0.4, y: t + h * 0.36), control1: CGPoint(x: m + w * 0.26, y: t + 0.4), control2: CGPoint(x: r - 0.4, y: t + h * 0.1))
             p.addLine(to: CGPoint(x: r - 0.4, y: b - w * 0.12)); p.addQuadCurve(to: CGPoint(x: l + 0.4, y: b - w * 0.12), control: CGPoint(x: m, y: b + w * 0.1))
             c.addPath(p); c.clip()
-            if let bit = plate.region(box) { c.put(bit, CGRect(x: (box.minX / scale - origin.x) / k, y: (box.minY / scale - origin.y) / k, width: box.width / px, height: box.height / px)) }
+            if cam.own?.steel == true { c.drawLinearGradient(gradient([(0, hex(0x5d5852)), (0.35, hex(0xf2ede4)), (0.6, hex(0x9b958d)), (1, hex(0x45413c))]), start: CGPoint(x: l, y: 0), end: CGPoint(x: r, y: 0), options: []) }
+            else if let bit = plate.region(box) { c.put(bit, CGRect(x: (box.minX / scale - origin.x) / k, y: (box.minY / scale - origin.y) / k, width: box.width / px, height: box.height / px)) }
             c.drawLinearGradient(gradient([(0, ink(0)), (1, ink(0.5))]), start: CGPoint(x: 0, y: b - h * 0.4), end: CGPoint(x: 0, y: b), options: .drawsAfterEndLocation)
         }
         return img.map { ($0, box) }

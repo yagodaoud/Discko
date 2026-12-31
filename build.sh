@@ -23,6 +23,8 @@ cat > $A/Info.plist <<'P'
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>pt-BR</string></array>
 <key>CFBundleIconFile</key><string>Discko</string>
+<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Discko Theme</string><key>CFBundleTypeRole</key><string>Editor</string><key>LSHandlerRank</key><string>Owner</string><key>LSItemContentTypes</key><array><string>app.discko.theme</string></array></dict></array>
+<key>UTExportedTypeDeclarations</key><array><dict><key>UTTypeIdentifier</key><string>app.discko.theme</string><key>UTTypeDescription</key><string>Discko Theme</string><key>UTTypeConformsTo</key><array><string>public.data</string></array><key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>disckotheme</string></array></dict></dict></array>
 <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 <key>NSAppleEventsUsageDescription</key><string>To show the song playing in Spotify or Music and control play, pause and track.</string>
 </dict></plist>

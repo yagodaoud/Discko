@@ -68,6 +68,8 @@ struct Taste: Equatable {
 
 struct Theme {
     let id, title, photo: String, palette: Palette?, swatch: [Int]
+    /// Tema de fora: fotos e posições próprias.
+    var pack: Pack? = nil
     /// "auto" escolhe manhã ou noite; "capa" recebe a cor do álbum.
     static let all = [
         Theme(id: "auto", title: "Automático", photo: "noite", palette: nil, swatch: [0xf3dfb8, 0x4a2c1a]),
@@ -79,5 +81,5 @@ struct Theme {
         Theme(id: "neon", title: "Neon", photo: "chuva", palette: Palette(0x5a3fd6, 0xff4fc0, 0.8), swatch: [0xff4fc0, 0x5a3fd6]),
         Theme(id: "floresta", title: "Floresta", photo: "noite", palette: Palette(0x3f7a52, 0xffc070, 0.62), swatch: [0xffc070, 0x3f7a52]),
     ]
-    static func of(_ id: String) -> Theme { all.first { $0.id == id } ?? all[3] }
+    static func of(_ id: String) -> Theme { all.first { $0.id == id } ?? Craft.theme(id) ?? all[3] }
 }

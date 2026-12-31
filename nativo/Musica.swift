@@ -32,6 +32,9 @@ struct Outlet { let id, name, kind: String, active: Bool }
 
 protocol Source: AnyObject {
     var bundleID: String { get }
+    var app: NSRunningApplication? { get }
+    var installed: URL? { get }
+    func open()
     func read(_ done: @escaping (Info) -> Void)
     func send(_ c: Command, done: @escaping () -> Void)
 }
@@ -310,9 +313,10 @@ final class Jump {
     }
 }
 
-/// Escolhe a fonte. No automático, o Spotifast tem prioridade e o Spotify só é consultado se ele não estiver tocando.
+/// Escolhe a fonte. No automático, quem estiver tocando ganha (Spotifast tem prioridade entre os que tocam).
 final class Player {
-    let fast = Spotifast(), official = Spotify(), apple = AppleMusic()
+    let fast = Spotifast(), official = Spotify(), apple = AppleMusic(), yt = YouTubeMusic()
+    private var all: [Source] { [fast, official, apple, yt] }
     var onChange: ((Info) -> Void)?
     let dj = DJ()
     private var active: Source?, pending = false, ticks = 0
@@ -329,12 +333,13 @@ final class Player {
     }
     /// A faixa guardada, parada onde estava. Só vale para o app que a pessoa escolheu.
     private func resting(_ from: Source?) -> (Info, Source)? {
-        guard var h = held, let s = ([fast, official, apple] as [Source]).first(where: { name($0) == h["app"] as? String }), s.installed != nil, from == nil || from === s else { return nil }
+        guard var h = held, let s = all.first(where: { name($0) == h["app"] as? String }), s is YouTubeMusic || s.installed != nil, from == nil || from === s else { return nil }
         if h["playing"] as? Bool == true { h["position"] = min((h["position"] as? Int ?? 0) + Int(Date().timeIntervalSince(heldAt) * 1000), h["duration"] as? Int ?? 0); h["playing"] = false; held = h }
         return (h, s)
     }
-    private func name(_ s: Source) -> String { s is Spotify ? "Spotify" : s is AppleMusic ? "Apple Music" : "Spotifast" }
+    private func name(_ s: Source) -> String { s is Spotify ? "Spotify" : s is AppleMusic ? "Apple Music" : s is YouTubeMusic ? "YouTube Music" : "Spotifast" }
     var choice: String { UserDefaults.standard.string(forKey: "source") ?? "auto" }
+    func stop() { yt.stop() }
 
     func start() {
         DistributedNotificationCenter.default().addObserver(forName: .init("com.spotify.client.PlaybackStateChanged"), object: nil, queue: .main) { [weak self] _ in self?.refresh(force: true) }
@@ -344,7 +349,8 @@ final class Player {
         // fechou o app de música: a sala pausa na hora
         for n in [NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didLaunchApplicationNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(forName: n, object: nil, queue: .main) { [weak self] n in
-                guard let self, let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier, [fast.bundleID, official.bundleID, apple.bundleID].contains(id) else { return }
+                guard let self, let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier,
+                      [fast.bundleID, official.bundleID, apple.bundleID].contains(id) || YouTubeMusic.isDedicated(id) || YouTubeMusic.isBrowser(id) else { return }
                 refresh(force: true)
             }
         }
@@ -372,16 +378,17 @@ final class Player {
             if i["playing"] as? Bool == true { lively = Date() }
             onChange?(i)
         }
-        if let only: Source = choice == "spotify" ? official : choice == "music" ? apple : nil {
-            guard slow else { pending = false; return }
+        if let only: Source = choice == "spotify" ? official : choice == "music" ? apple : choice == "youtube" ? yt : nil {
+            guard slow || only is YouTubeMusic else { pending = false; return }
             return only.read { emit($0, only) }
         }
         fast.read { raw in
             let a = self.fast.app == nil ? raw : self.dj.read(raw), hasTrack = a["status"] as? String == "track"
             if self.choice == "spotifast" || a["playing"] as? Bool == true { return emit(a, self.fast) }
-            let others = ([self.official, self.apple] as [Source]).filter { $0.app != nil }
+            var others: [Source] = ([self.official, self.apple] as [Source]).filter { $0.app != nil }
+            if self.yt.anyCandidateRunning { others.append(self.yt) }
             guard !others.isEmpty else { return emit(a, hasTrack ? self.fast : nil) }
-            guard slow else { self.pending = false; return }
+            guard slow || self.active is YouTubeMusic else { self.pending = false; return }
             // quem estiver tocando ganha; ninguém tocando, fica o primeiro que tiver uma faixa
             func ask(_ i: Int, _ best: (Info, Source)?) {
                 guard i < others.count else { return best.map { emit($0.0, $0.1) } ?? emit(a, nil) }
@@ -399,15 +406,16 @@ final class Player {
         if choice == "music" { return apple }
         if choice == "spotify" { return official }
         if choice == "spotifast" { return fast }
+        if choice == "youtube" { return yt }
         if let active { return active }
-        return ([fast, official, apple] as [Source]).first { $0.installed != nil } ?? fast
+        return ([fast, official, apple, yt] as [Source]).first { $0.installed != nil } ?? fast
     }
     /// O app do Spotify não deixa buscar de fora: quem busca é a conta, se estiver ligada.
     var cannotSearch: Bool { target is Spotify }
     /// O Spotifast toca uma faixa solta; quem toca dentro da playlist é a conta.
     var needsAccountForContext: Bool { target is Spotifast && target.app != nil }
     /// Só o Spotifast e o Spotify entendem endereços spotify:.
-    var speaksSpotify: Bool { !(target is AppleMusic) }
+    var speaksSpotify: Bool { target is Spotifast || target is Spotify }
     func send(_ c: Command) {
         if case .volume = c { return target.send(c) {} }
         lively = Date(); if target is Spotifast { dj.sent(c) }

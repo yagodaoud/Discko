@@ -86,6 +86,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
 
     /// Fechar a janela não encerra o app; clicar no ícone da Dock traz ela de volta.
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { false }
+    func applicationWillTerminate(_ n: Notification) { player.stop() }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool { show(); return false }
     @objc func show() {
         if let w = window, w.isMiniaturized { w.deminiaturize(nil) }
@@ -362,7 +363,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
     }
     private func sources(_ menu: NSMenu) {
         let so = sub("Fonte", in: menu)
-        for (t, v) in [("Automática (Spotifast primeiro)", "auto"), ("Spotifast", "spotifast"), ("Spotify", "spotify"), ("Apple Music", "music")] { add(t, #selector(setSource), v, on: player.choice == v, to: so) }
+        for (t, v) in [("Automática (Spotifast primeiro)", "auto"), ("Spotifast", "spotifast"), ("Spotify", "spotify"), ("Apple Music", "music"), ("YouTube Music", "youtube")] { add(t, #selector(setSource), v, on: player.choice == v, to: so) }
     }
     private func looks(_ menu: NSMenu) {
         let sc = sub("Tema", in: menu)

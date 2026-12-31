@@ -8,6 +8,7 @@ rm -rf build/Discko.app; mkdir -p $A/MacOS $A/Resources
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 for c in arm64 x86_64; do swiftc -O -swift-version 5 -module-name Discko -target $c-apple-macos14.0 nativo/*.swift -o "$T/$c"; done
 lipo -create "$T/arm64" "$T/x86_64" -output $A/MacOS/Discko
+clang -O2 -dynamiclib -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -framework Foundation -framework ImageIO nativo/NowPlaying.m -o $A/Resources/NowPlaying.dylib
 cp -R nativo/img $A/Resources/; cp icone/Discko.icns $A/Resources/
 cat > $A/Info.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?>

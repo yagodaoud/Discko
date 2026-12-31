@@ -6,7 +6,7 @@ import ServiceManagement
 /// Cada mudança vale na hora, com a sala aparecendo do lado.
 final class Panel: NSView {
     static let waits = [0, 1, 2, 5, 10, 15, 20, 30, 60]
-    static let sources = [("Automático", "auto"), ("Spotifast", "spotifast"), ("Spotify", "spotify"), ("Apple Music", "music")]
+    static let sources = [("Automático", "auto"), ("Spotifast", "spotifast"), ("Spotify", "spotify"), ("Apple Music", "music"), ("YouTube Music", "youtube")]
     private weak var app: App?
     private let back = pane(28, tint: NSColor(srgbRed: 0.09, green: 0.075, blue: 0.065, alpha: 0.55)), scroll = NSScrollView(), page = Page()
     private let close: () -> Void
@@ -50,11 +50,13 @@ final class Panel: NSView {
         func percent(_ low: CGFloat, _ f: CGFloat) -> Int { Int((low + f * (100 - low)).rounded()) }
 
         open("Música")
-        var bx: CGFloat = 10; let bw = (cw - 20) / CGFloat(Self.sources.count)
+        var bx: CGFloat = 6; let bw = (cw - 12) / CGFloat(Self.sources.count)
         for (name, id) in Self.sources {
-            let s: Source? = id == "spotifast" ? app.player.fast : id == "spotify" ? app.player.official : id == "music" ? app.player.apple : nil
-            let b = AppButton(frame: CGRect(x: bx, y: cy + 4, width: bw, height: 74)); b.set(tr(name), s == nil ? NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil) : s?.installed.map { NSWorkspace.shared.icon(forFile: $0.path) }, on: app.player.choice == id) { [weak self] in app.setPlayer(id); self?.fill() }
-            b.isEnabled = s == nil || s?.installed != nil; b.alphaValue = b.isEnabled ? 1 : 0.35; card.addSubview(b); bx += bw
+            let s: Source? = id == "spotifast" ? app.player.fast : id == "spotify" ? app.player.official : id == "music" ? app.player.apple : id == "youtube" ? app.player.yt : nil
+            let pic = s == nil ? NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+                : s?.installed.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? (id == "youtube" ? NSImage(systemSymbolName: "play.circle.fill", accessibilityDescription: nil) : nil)
+            let b = AppButton(frame: CGRect(x: bx, y: cy + 4, width: bw, height: 74)); b.set(tr(name), pic, on: app.player.choice == id) { [weak self] in app.setPlayer(id); self?.fill() }
+            b.isEnabled = s == nil || s is YouTubeMusic || s?.installed != nil; b.alphaValue = b.isEnabled ? 1 : 0.35; card.addSubview(b); bx += bw
         }
         cy += 82
         let on = app.account.on; line("Conta do Spotify", on ? "Conectada: fila e busca" : "Pra ver a fila e buscar", GlassButton(on ? Tongue.english ? "Log out" : "Sair" : "Conectar", size: 12) { on ? app.logOut() : app.openConnect() }); shut()

@@ -71,7 +71,7 @@ pub fn art_is_square(bytes: &[u8]) -> Option<bool> {
 
 /// Decide se uma aba de navegador está tocando música (ex.: YouTube Music) e não um vídeo comum do YouTube.
 #[cfg_attr(not(any(target_os = "windows", target_os = "linux", test)), allow(dead_code))]
-pub fn is_browser_music(track: &base::Track, url: Option<&str>, art_square: Option<bool>, ytm_window: bool) -> bool {
+pub fn is_browser_music(track: &base::Track, url: Option<&str>, art_square: Option<bool>, ytm_window: bool, skips: bool) -> bool {
     if track.title.trim().is_empty() { return false; }
     if let Some(u) = url.filter(|u| !u.is_empty()) {
         let low = u.to_lowercase();
@@ -80,6 +80,9 @@ pub fn is_browser_music(track: &base::Track, url: Option<&str>, art_square: Opti
     }
     if ytm_window { return true; }
     if track.artist.trim().is_empty() { return false; }
+    // O YouTube Music liga "anterior" e "próxima"; um vídeo solto do YouTube não liga "anterior".
+    // Vale mais que a capa: clipes no YouTube Music chegam com capa 16:9 ou sem capa nenhuma.
+    if skips { return true; }
     // Sem URL (SMTC no Windows — onde o Gecko não envia AlbumTitle — e MPRIS):
     // capa 1:1 quadrada (YouTube Music envia 544x544; vídeos do YouTube enviam 16:9 ou 4:3)
     // ou álbum preenchido quando as dimensões da capa não estão disponíveis.
@@ -141,17 +144,21 @@ mod tests {
         let song = base::Track { key: "k".into(), title: "Nude".into(), artist: "Radiohead".into(), album: "In Rainbows".into(), ..Default::default() };
         let gecko_song = base::Track { key: "g".into(), title: "Nude".into(), artist: "Radiohead".into(), album: String::new(), ..Default::default() };
         let video = base::Track { key: "v".into(), title: "Review".into(), artist: "Canal".into(), album: String::new(), ..Default::default() };
-        assert!(is_browser_music(&song, None, Some(true), false));
-        assert!(is_browser_music(&song, None, None, false));
+        assert!(is_browser_music(&song, None, Some(true), false, false));
+        assert!(is_browser_music(&song, None, None, false, false));
         // Gecko no Windows omite AlbumTitle, mas envia capa quadrada 544x544
-        assert!(is_browser_music(&gecko_song, None, Some(true), false));
-        assert!(!is_browser_music(&song, None, Some(false), false)); // 16:9
-        assert!(!is_browser_music(&video, None, Some(false), false));
-        assert!(!is_browser_music(&video, None, None, false));
+        assert!(is_browser_music(&gecko_song, None, Some(true), false, false));
+        assert!(!is_browser_music(&song, None, Some(false), false, false)); // 16:9
+        assert!(!is_browser_music(&video, None, Some(false), false, false));
+        assert!(!is_browser_music(&video, None, None, false, false));
+        // botões "anterior" e "próxima" ligados: YouTube Music, com qualquer capa
+        assert!(is_browser_music(&video, None, Some(false), false, true));
+        assert!(is_browser_music(&video, None, None, false, true));
+        assert!(!is_browser_music(&video, Some("https://www.youtube.com/watch?v=abc"), None, false, true));
         // URL explícita no MPRIS ou janela ativa do YouTube Music
-        assert!(is_browser_music(&video, Some("https://music.youtube.com/watch?v=abc"), Some(false), false));
-        assert!(!is_browser_music(&song, Some("https://www.youtube.com/watch?v=abc"), Some(true), false));
-        assert!(is_browser_music(&video, None, Some(false), true));
+        assert!(is_browser_music(&video, Some("https://music.youtube.com/watch?v=abc"), Some(false), false, false));
+        assert!(!is_browser_music(&song, Some("https://www.youtube.com/watch?v=abc"), Some(true), false, false));
+        assert!(is_browser_music(&video, None, Some(false), true, false));
         assert_eq!(clean_artist("Radiohead - Topic"), "Radiohead");
         assert_eq!(clean_artist("Daft Punk"), "Daft Punk");
         assert_eq!(upgrade_art_url("https://lh3.googleusercontent.com/abc=w120-h120-l90-rj"), "https://lh3.googleusercontent.com/abc=w544-h544-l90-rj");

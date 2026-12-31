@@ -125,7 +125,7 @@ impl Real {
         let track = track(&meta);
         let browser_music = about.video && track.as_ref().is_some_and(|t| {
             let sq = match &t.art { Art::File(f) => std::fs::read(f).ok().and_then(|b| apps::art_is_square(&b)), _ => None };
-            apps::is_browser_music(t, (!url.is_empty()).then_some(url.as_str()), sq, false)
+            apps::is_browser_music(t, (!url.is_empty()).then_some(url.as_str()), sq, false, flag(&p, "CanGoNext").unwrap_or(false) && flag(&p, "CanGoPrevious").unwrap_or(false))
         });
         let video = about.video && !browser_music;
         let app_name = if browser_music && url.to_lowercase().contains("music.youtube.com") { "YouTube Music".into() } else { about.name };

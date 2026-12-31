@@ -85,7 +85,7 @@ final class Intro: NSView, NSTextFieldDelegate {
         center(t, bounds.height * 0.13); let y = max(t.frame.maxY + side * 0.55, bounds.height * 0.4)
         for (i, (name, id, s, color)) in all.enumerated() {
             let yt = s is YouTubeMusic, ready = yt || s.installed != nil, live = s.app != nil
-            let pic = s.installed.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? (yt ? NSImage(systemSymbolName: "play.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 64, weight: .regular)) : nil)
+            let pic = s.installed.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? (yt ? YouTubeMusic.logo : nil)
             let state = tr(live ? "Aberto agora" : s.installed != nil ? "Instalado" : yt ? "No navegador" : "Não instalado")
             let r = Record(side, name, pic, color, state: state, live: live) { [weak self] in self?.choose(id) }
             r.on = ready; r.frame.origin = CGPoint(x: ((bounds.width - w) / 2 + CGFloat(i) * (side + gap)).rounded(), y: y.rounded()); stage.addSubview(r); records.append(r)

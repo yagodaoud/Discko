@@ -9,7 +9,12 @@ final class Covers {
     private let net: URLSession = { let c = URLSessionConfiguration.ephemeral; c.urlCache = nil; c.timeoutIntervalForRequest = 15; return URLSession(configuration: c) }()
 
     func get(_ url: String, max: Int, _ done: @escaping (CGImage?) -> Void) {
-        func open(_ d: Data) -> CGImage? { CGImageSourceCreateWithData(d as CFData, [kCGImageSourceShouldCache: false] as CFDictionary).flatMap { decode($0, max: max) } }
+        func open(_ d: Data) -> CGImage? { CGImageSourceCreateWithData(d as CFData, [kCGImageSourceShouldCache: false] as CFDictionary).flatMap { decode($0, max: max) }.map(middle) }
+        /// Capa retangular (clipes do YouTube): fica o meio, em vez de esticar.
+        func middle(_ i: CGImage) -> CGImage {
+            let n = min(i.width, i.height); guard n * 100 < Swift.max(i.width, i.height) * 95 else { return i }
+            return i.cropping(to: CGRect(x: (i.width - n) / 2, y: (i.height - n) / 2, width: n, height: n)) ?? i
+        }
         if let d = files[url] { return done(open(d)) }
         if url.hasPrefix("file://"), let u = URL(string: url), u.path.contains("/Discko/capas/") { return done((try? Data(contentsOf: u)).flatMap(open)) }
         guard let u = URL(string: url), u.scheme == "https" else { return done(nil) }

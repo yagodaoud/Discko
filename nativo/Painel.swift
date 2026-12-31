@@ -54,11 +54,11 @@ final class Panel: NSView {
         for (name, id) in Self.sources {
             let s: Source? = id == "spotifast" ? app.player.fast : id == "spotify" ? app.player.official : id == "music" ? app.player.apple : id == "youtube" ? app.player.yt : nil
             let pic = s == nil ? NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
-                : s?.installed.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? (id == "youtube" ? NSImage(systemSymbolName: "play.circle.fill", accessibilityDescription: nil) : nil)
-            let b = AppButton(frame: CGRect(x: bx, y: cy + 4, width: bw, height: 74)); b.set(tr(name), pic, on: app.player.choice == id) { [weak self] in app.setPlayer(id); self?.fill() }
+                : s?.installed.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? (id == "youtube" ? YouTubeMusic.logo : nil)
+            let b = AppButton(frame: CGRect(x: bx, y: cy + 4, width: bw, height: 84)); b.set(tr(name), pic, on: app.player.choice == id) { [weak self] in app.setPlayer(id); self?.fill() }
             b.isEnabled = s == nil || s is YouTubeMusic || s?.installed != nil; b.alphaValue = b.isEnabled ? 1 : 0.35; card.addSubview(b); bx += bw
         }
-        cy += 82
+        cy += 92
         let on = app.account.on; line("Conta do Spotify", on ? "Conectada: fila e busca" : "Pra ver a fila e buscar", GlassButton(on ? Tongue.english ? "Log out" : "Sair" : "Conectar", size: 12) { on ? app.logOut() : app.openConnect() }); shut()
 
         open("Sala")
@@ -127,7 +127,9 @@ private final class AppButton: NSButton {
         self.act = act; target = self; action = #selector(fire); isBordered = false; title = ""; wantsLayer = true; focusRingType = .none; setAccessibilityLabel(t)
         layer?.cornerRadius = 13; layer?.backgroundColor = rgba(255, 236, 210, on ? 0.2 : 0)
         let pic = NSImageView(image: icon ?? NSImage()), n = words(t, 10.5, on ? .semibold : .medium, on ? 1 : 0.7); pic.contentTintColor = Bar.amber; pic.imageScaling = small ? .scaleNone : .scaleProportionallyUpOrDown
-        pic.frame = CGRect(x: bounds.midX - 18, y: 8, width: 36, height: 36); n.alignment = .center; n.frame = CGRect(x: 0, y: 51, width: bounds.width, height: 14); addSubview(pic); addSubview(n)
+        pic.frame = CGRect(x: bounds.midX - 18, y: 8, width: 36, height: 36); n.alignment = .center; // nome comprido desce para a segunda linha
+        let two = n.frame.width > bounds.width - 6 && t.contains(" "); if two { n.maximumNumberOfLines = 2; n.stringValue = t.replacingOccurrences(of: " ", with: "\n") }
+        n.frame = CGRect(x: 0, y: 51, width: bounds.width, height: two ? 28 : 14); addSubview(pic); addSubview(n)
     }
     override var isFlipped: Bool { true }
     override func hitTest(_ p: NSPoint) -> NSView? { isEnabled && frame.contains(p) ? self : nil }

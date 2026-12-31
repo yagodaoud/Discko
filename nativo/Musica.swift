@@ -380,7 +380,6 @@ final class Player {
             if i["playing"] as? Bool == true { lively = Date() }
             onChange?(i)
         }
-        yt.chosen = choice == "youtube"
         if choice == "youtube" {
             return yt.read(force: force) { emit($0, self.yt) }
         }

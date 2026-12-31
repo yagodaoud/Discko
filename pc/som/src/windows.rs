@@ -181,7 +181,8 @@ impl Real {
         let browser_music = about.video && a.track.as_ref().is_some_and(|t| {
             let sq = match &t.art { Art::Bytes(b) => apps::art_is_square(b), _ => None };
             let ytm_win = sq != Some(true) && process::has_ytm_window(&a.id, &t.title);
-            apps::is_browser_music(t, None, sq, ytm_win)
+            let skips = can.as_ref().is_some_and(|c| c.IsNextEnabled().unwrap_or(false) && c.IsPreviousEnabled().unwrap_or(false));
+            apps::is_browser_music(t, None, sq, ytm_win, skips)
         });
         let video = if browser_music { false } else { about.video || info.PlaybackType().and_then(|t| t.Value()).is_ok_and(|t| t == windows::Media::MediaPlaybackType::Video) };
         let (mut position_ms, mut at) = (0, Instant::now());

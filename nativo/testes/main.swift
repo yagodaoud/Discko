@@ -47,8 +47,18 @@ check(!YouTubeMusic.accept(zenYT169), "Zen 600x338 rejected")
 check(!YouTubeMusic.accept(zenYT169WithAlbum), "Zen 1280x720 rejected even with album")
 check(!YouTubeMusic.accept(zenYT43), "Zen 480x360 rejected")
 check(!YouTubeMusic.accept(zenNoArtNoAlbum), "Zen no-art no-album rejected")
-check(YouTubeMusic.accept(zenNoArtNoAlbum, trusted: true), "Zen no-art no-album accepted when YouTube Music was chosen")
-check(!YouTubeMusic.accept(zenYT169, trusted: true), "Zen 600x338 rejected even when chosen")
+let ytmNoArt = MediaClient(bundle: "app.zen-browser.zen", name: "Zen", pid: 83470, playing: true, title: "Clip", artist: "Host", album: "", duration: 600, elapsed: 10, timestamp: 1000, rate: 1, mediaType: "", artId: "", artFile: "", artW: 0, artH: 0, commands: [0, 1, 2, 4, 5, 24])
+let ytm169 = MediaClient(bundle: "app.zen-browser.zen", name: "Zen", pid: 83470, playing: true, title: "Clip", artist: "Host", album: "", duration: 600, elapsed: 10, timestamp: 1000, rate: 1, mediaType: "", artId: "", artFile: "", artW: 400, artH: 225, commands: [0, 1, 2, 4, 5, 24])
+check(YouTubeMusic.accept(ytmNoArt), "YouTube Music without art or album accepted by its skip buttons")
+check(YouTubeMusic.accept(ytm169), "YouTube Music clip with 16:9 art accepted by its skip buttons")
+
+// Capa pela busca do YouTube Music: só com o mesmo nome e artista
+let found = """
+{"a":[{"musicCardShelfRenderer":{"title":{"runs":[{"text":"Take On Me"}]},"subtitle":{"runs":[{"text":"Video • "},{"text":"a-ha"}]},"thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com/vi/x/hq.jpg"}]}}}}},
+{"musicResponsiveListItemRenderer":{"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Take on Me"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Song • a-ha"}]}}}],"thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://yt3.googleusercontent.com/abc=w120-h120-l90-rj"}]}}}}}]}
+""".data(using: .utf8)!
+check(YouTubeMusic.artInSearch(found, title: "Take On Me", artist: "a-ha") == "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj", "album cover beats clip thumbnail")
+check(YouTubeMusic.artInSearch(found, title: "Take On Me", artist: "Weezer") == nil, "another artist is not used")
 
 // App dedicado aceita mesmo sem álbum e com capa 16:9
 let pwaVideo = MediaClient(bundle: "com.google.Chrome.app.cinhimbnkkaeohfgghhklpknlkffjgod", name: "YouTube Music", pid: 2, playing: true, title: "Live", artist: "Band", album: "", duration: 200, elapsed: 0, timestamp: 0, rate: 1, mediaType: "", artId: "", artFile: "", artW: 1280, artH: 720, commands: [2, 4, 5, 24])

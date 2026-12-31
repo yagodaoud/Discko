@@ -139,6 +139,10 @@ final class YouTubeMusic: Source {
         "com.google.chrome", "org.chromium.chromium", "com.microsoft.edgemac", "com.brave.browser",
         "company.thebrowser.browser", "com.apple.safari", "com.vivaldi.vivaldi", "com.operasoftware.opera", "com.kagi.kagimacos",
     ]
+    /// O ícone oficial, com a mesma folga em volta dos ícones de app do Mac.
+    static let logo: NSImage? = Bundle.main.url(forResource: "youtube-music", withExtension: "png", subdirectory: "img").flatMap { NSImage(contentsOf: $0) }.map { i in
+        NSImage(size: CGSize(width: 512, height: 512), flipped: false) { i.draw(in: $0.insetBy(dx: $0.width * 0.09, dy: $0.height * 0.09)); return true }
+    }
     private static let shelf: URL = {
         let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Discko/capas")
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u
@@ -150,8 +154,6 @@ final class YouTubeMusic: Source {
     private var fallbackArts: [String: String] = [:], asking = Set<String>()
     private var scannedAt = Date.distantPast, discoveredApps: [(bundle: String, url: URL)] = []
     private var lastIdlePoll = Date.distantPast
-    /// A pessoa escolheu YouTube Music nos ajustes: sem capa nem álbum, vale a escolha dela.
-    var chosen = false
 
     var bundleID: String { current?.bundle ?? installedApp?.bundle ?? "" }
     /// Há uma faixa aceita agora (tocando ou pausada).
@@ -215,11 +217,11 @@ final class YouTubeMusic: Source {
             for i in clients.indices {
                 let c = clients[i]
                 let dedicated = Self.isDedicated(c.bundle, extraBundles: extras)
-                guard !c.title.isEmpty, dedicated || (Self.isBrowser(c.bundle) && !c.artist.isEmpty && !c.mediaType.lowercased().contains("video")) else { continue }
+                guard !c.title.isEmpty, dedicated || (Self.isBrowser(c.bundle) && !c.artist.isEmpty && (Self.hasSkips(c) || !c.mediaType.lowercased().contains("video"))) else { continue }
                 let sig = Self.artSignature(c)
                 var p = snapProbes[sig] ?? ArtProbe()
                 if p.w == 0, p.tries < 4, now >= p.nextAt {
-                    let mode = dedicated ? 1 : 2
+                    let mode = dedicated || Self.hasSkips(c) ? 1 : 2
                     if let ad = ask("art \(c.pid) \(c.bundle) \(mode)"),
                        let j = (try? JSONSerialization.jsonObject(with: ad)) as? Info {
                         p.w = j["artW"] as? Int ?? 0
@@ -241,8 +243,13 @@ final class YouTubeMusic: Source {
             }
             DispatchQueue.main.async {
                 for (sig, p) in updates { self.rememberProbe(sig, p) }
-                let trusted: (MediaClient) -> Bool = { self.chosen && (self.probes[Self.artSignature($0)]?.tries ?? 0) >= 3 }
-                guard let chosen = Self.pick(clients, extraBundles: extras, trusted: trusted) else {
+                let chosen = Self.pick(clients, extraBundles: extras)
+                // trocou de faixa: espera a capa nova por ~1 s, para o nome e a capa mudarem juntos
+                if let c = chosen, let cur = self.current, c.pid == cur.pid, Self.artSignature(c) != Self.artSignature(cur),
+                   Self.undecided(c, tries: self.probes[Self.artSignature(c)]?.tries ?? 0, limit: 2) {
+                    return done(Self.info(from: cur, art: self.resolveArt(cur, allowFallback: false), extraBundles: extras))
+                }
+                guard let chosen else {
                     // trocou de faixa e a capa nova ainda não chegou (~1 s): segura a anterior em vez de esvaziar a sala
                     if let cur = self.current, clients.contains(where: { $0.pid == cur.pid && Self.undecided($0, tries: self.probes[Self.artSignature($0)]?.tries ?? 0) }) {
                         return done(Self.info(from: cur, art: self.resolveArt(cur, allowFallback: false), extraBundles: extras))
@@ -251,7 +258,7 @@ final class YouTubeMusic: Source {
                     return done(["status": "idle"])
                 }
                 self.current = chosen
-                let probeDone = (self.probes[Self.artSignature(chosen)]?.tries ?? 0) >= 4
+                let probeDone = (self.probes[Self.artSignature(chosen)]?.tries ?? 0) >= 2
                 let art = self.resolveArt(chosen, allowFallback: probeDone)
                 done(Self.info(from: chosen, art: art, extraBundles: extras))
             }
@@ -328,8 +335,8 @@ final class YouTubeMusic: Source {
     // MARK: Classificação pura (testável com amostras gravadas)
 
     /// Tocando, sem álbum e com a capa a caminho: ainda não dá para dizer se é música ou vídeo.
-    static func undecided(_ c: MediaClient, tries: Int) -> Bool {
-        c.playing && !c.title.isEmpty && !c.artist.isEmpty && c.album.isEmpty && c.artW == 0 && tries < 4
+    static func undecided(_ c: MediaClient, tries: Int, limit: Int = 4) -> Bool {
+        c.playing && !c.title.isEmpty && !c.artist.isEmpty && c.album.isEmpty && c.artW == 0 && tries < limit
     }
 
     static func artSignature(_ c: MediaClient) -> String {
@@ -383,21 +390,25 @@ final class YouTubeMusic: Source {
         return c.name.isEmpty ? "YouTube Music" : c.name
     }
 
+    /// O YouTube Music liga "anterior" e "próxima"; um vídeo solto do YouTube não liga "anterior".
+    /// Vale mais que a capa: clipes no YouTube Music chegam com capa 16:9 ou sem capa nenhuma.
+    static func hasSkips(_ c: MediaClient) -> Bool { c.commands.isSuperset(of: [4, 5]) }
+
     /// Decide se o cliente do MediaRemote é música e não um vídeo comum do YouTube ou outra aba.
-    static func accept(_ c: MediaClient, extraBundles: Set<String> = [], trusted: Bool = false) -> Bool {
+    static func accept(_ c: MediaClient, extraBundles: Set<String> = []) -> Bool {
         guard !c.title.isEmpty else { return false }
         if isDedicated(c.bundle, extraBundles: extraBundles) { return true }
         guard isBrowser(c.bundle), !c.artist.isEmpty else { return false }
+        if hasSkips(c) { return true }
         if c.mediaType.lowercased().contains("video") { return false }
         // Capa real 1:1 quadrada (YouTube Music envia 544x544; vídeos do YouTube enviam 16:9 ou 4:3)
         // ou álbum preenchido enquanto a capa ainda não chegou.
-        // O Zen às vezes não manda nenhum dos dois: aí só vale se a pessoa escolheu YouTube Music (trusted).
         if c.artW > 0, c.artH > 0 { return isSquare(c.artW, c.artH) }
-        return !c.album.isEmpty || trusted
+        return !c.album.isEmpty
     }
 
-    static func pick(_ clients: [MediaClient], extraBundles: Set<String> = [], trusted: (MediaClient) -> Bool = { _ in false }) -> MediaClient? {
-        let valid = clients.filter { accept($0, extraBundles: extraBundles, trusted: trusted($0)) }
+    static func pick(_ clients: [MediaClient], extraBundles: Set<String> = []) -> MediaClient? {
+        let valid = clients.filter { accept($0, extraBundles: extraBundles) }
         func score(_ c: MediaClient) -> Int {
             (c.playing ? 4 : 0) + (isDedicated(c.bundle, extraBundles: extraBundles) ? 2 : 1)
         }
@@ -428,32 +439,81 @@ final class YouTubeMusic: Source {
         ]
     }
 
-    // MARK: Capa (prefere a capa real do MediaRemote; só recorre ao iTunes se ela não vier)
+    // MARK: Capa (prefere a quadrada do MediaRemote; se não vier, procura no YouTube Music e depois no iTunes)
 
     private func resolveArt(_ c: MediaClient, allowFallback: Bool) -> String {
         let local = !c.artFile.isEmpty && FileManager.default.fileExists(atPath: c.artFile) ? URL(fileURLWithPath: c.artFile).absoluteString : ""
-        if !local.isEmpty, max(c.artW, c.artH) >= 200 {
+        if !local.isEmpty, max(c.artW, c.artH) >= 200, Self.isSquare(c.artW, c.artH) {
             Self.prune()
             return local
         }
         guard allowFallback else { return local }
         let artist = Self.cleanArtist(c.artist)
-        let k = SHA256.hash(data: Data("\(artist)\n\(c.album.isEmpty ? c.title : c.album)".utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
+        let k = SHA256.hash(data: Data("\(artist)\n\(c.title)\n\(c.album)".utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
         if let cached = fallbackArts[k] { return cached }
         if !artist.isEmpty, asking.insert(k).inserted {
-            searchArt("\(artist) \(c.album.isEmpty ? c.title : c.album)") { [weak self] url in
+            let found: (String?) -> Void = { [weak self] url in
                 guard let self else { return }
                 if let url { self.fallbackArts[k] = url } else { DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self.asking.remove(k) } }
+            }
+            searchYouTube(c.title, artist) { [weak self] url in
+                if let url { return found(url) }
+                self?.searchArt("\(artist) \(c.album.isEmpty ? c.title : c.album)", artist, found)
             }
         }
         return local
     }
 
-    private func searchArt(_ q: String, _ done: @escaping (String?) -> Void) {
+    static func plain(_ s: String) -> String {
+        s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber }
+    }
+    /// A capa da faixa com o mesmo nome e artista na resposta de busca do YouTube Music. Capa de álbum ganha de miniatura.
+    static func artInSearch(_ json: Data, title: String, artist: String) -> String? {
+        guard let root = try? JSONSerialization.jsonObject(with: json) else { return nil }
+        let want = plain(title), who = plain(artist); var hits: [String] = []
+        guard !want.isEmpty, !who.isEmpty else { return nil }
+        func text(_ x: Any?) -> String { ((x as? Info)?["runs"] as? [Info] ?? []).compactMap { $0["text"] as? String }.joined() }
+        func consider(_ item: Info, _ name: String, _ under: String) {
+            guard plain(name) == want, plain(under).contains(who),
+                  let t = (item["thumbnail"] as? Info)?["musicThumbnailRenderer"] as? Info,
+                  let u = ((t["thumbnail"] as? Info)?["thumbnails"] as? [Info])?.last?["url"] as? String, u.hasPrefix("https://") else { return }
+            hits.append(u)
+        }
+        func walk(_ x: Any) {
+            if let l = x as? [Any] { return l.forEach(walk) }
+            guard let d = x as? Info else { return }
+            if let c = d["musicCardShelfRenderer"] as? Info { consider(c, text(c["title"]), text(c["subtitle"])) }
+            if let r = d["musicResponsiveListItemRenderer"] as? Info {
+                let cols = (r["flexColumns"] as? [Info] ?? []).map { text(($0["musicResponsiveListItemFlexColumnRenderer"] as? Info)?["text"]) }
+                if cols.count > 1 { consider(r, cols[0], cols[1]) }
+            }
+            d.values.forEach(walk)
+        }
+        walk(root)
+        guard let u = hits.first(where: { $0.contains("googleusercontent.com/") }) ?? hits.first else { return nil }
+        // a miniatura de 120 px também existe em 544 px
+        guard u.contains("googleusercontent.com/"), let eq = u.lastIndex(of: "=") else { return u }
+        return u[..<eq] + "=w544-h544-l90-rj"
+    }
+    /// Sem cookies nem conta: só o nome da música e do artista.
+    private static let net: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 8; return URLSession(configuration: c) }()
+    private func searchYouTube(_ title: String, _ artist: String, _ done: @escaping (String?) -> Void) {
+        var r = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/search?prettyPrint=false")!); r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["context": ["client": ["clientName": "WEB_REMIX", "clientVersion": "1.20261201.01.00", "hl": "en"]], "query": "\(title) \(artist)"])
+        Self.net.dataTask(with: r) { d, _, _ in
+            let u = d.flatMap { Self.artInSearch($0, title: title, artist: artist) }
+            DispatchQueue.main.async { done(u) }
+        }.resume()
+    }
+
+    private func searchArt(_ q: String, _ artist: String, _ done: @escaping (String?) -> Void) {
         var c = URLComponents(string: "https://itunes.apple.com/search")!
         c.queryItems = [.init(name: "term", value: q), .init(name: "entity", value: "song"), .init(name: "limit", value: "1"), .init(name: "country", value: Locale.current.region?.identifier ?? "US")]
         URLSession.shared.dataTask(with: c.url!) { d, _, _ in
-            let j = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? Info }, u = (j?["results"] as? [Info])?.first?["artworkUrl100"] as? String
+            let j = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? Info }, hit = (j?["results"] as? [Info])?.first
+            let who = Self.plain(hit?["artistName"] as? String ?? ""), want = Self.plain(artist)
+            let u = !who.isEmpty && !want.isEmpty && (who.contains(want) || want.contains(who)) ? hit?["artworkUrl100"] as? String : nil
             DispatchQueue.main.async { done(u.flatMap { $0.hasPrefix("https://") ? $0.replacingOccurrences(of: "100x100", with: "640x640") : nil }) }
         }.resume()
     }

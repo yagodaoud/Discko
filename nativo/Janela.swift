@@ -59,10 +59,10 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
             playlists.tracks(String(uri.dropFirst(17))) { $0.map(done) ?? ask() } // primeiro o que já está no Mac
         }
         view.trackID = { [weak self] in self?.playlists.id($0, $1, cutBy: $2) }
-        watchDesk(); place()
+        watchDesk(); place(alpha: ambient ? 0 : 1); if ambient { window?.orderOut(nil) } // só entra em cena quando a música tocar
         player.onChange = { [weak self] s in 
             guard let self else { return }
-            self.last = s
+            self.last = s; self.heed()
             self.view.update(self.jump.look(s))
             if self.jump.active { return } // as do meio não entram na sala nem nos recentes
             let now = "\(s["key"] ?? "")\(s["shuffle"] ?? "")"; if now != self.lineOf { self.lineOf = now; self.readLine(after: 1.5) }
@@ -88,7 +88,10 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
     /// Fechar a janela não encerra o app; clicar no ícone da Dock traz ela de volta.
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ n: Notification) { player.stop() }
-    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool { show(); return false }
+    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if ambient, !dismissed, window?.isVisible != true { leaveWall() } else { show() } // à espera da música, o Dock continua sendo a saída
+        return false
+    }
     @objc func show() {
         if let w = window, w.isMiniaturized { w.deminiaturize(nil) }
         else if window?.isVisible != true { place() }
@@ -175,7 +178,52 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         if s.uuid != targetScreen().uuid { prefs.set(s.uuid, forKey: "screen"); configure() }
     }
 
+    // MARK: Papel de parede só quando toca
+
+    /// A sala atrás dos ícones aparece no play e, parada a música, devolve o papel de parede.
+    private var ambient: Bool { mode == "fundo" && prefs.bool(forKey: "soTocando") }
+    private var sounding = false, dismissed = false, leaving: DispatchWorkItem?
+    private func heed() {
+        let on = last["playing"] as? Bool ?? false
+        guard on != sounding else { return }
+        sounding = on
+        if ambient { on ? reveal() : retire() }
+    }
+    private func reveal() {
+        leaving?.cancel(); leaving = nil
+        guard !dismissed, !moving else { return } // escondida pelo menu, só volta por ele
+        if window?.isVisible != true { place(alpha: 0); readLine(after: 0) } // escondida, a fila não era lida
+        fadeRoom(to: 1, 0.8)
+    }
+    /// Espera um pouco: pausa curta ou troca de música não tira a sala.
+    private func retire(after d: Double = 20) {
+        leaving?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, ambient, !sounding, window?.isVisible == true else { return }
+            if moving { return retire(after: 1) }
+            fadeRoom(to: 0, 1.2) { [weak self] in
+                guard let self, ambient, !sounding, !moving else { return }
+                window?.orderOut(nil); configure()
+            }
+        }
+        leaving = w; DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: w)
+    }
+    private func fadeRoom(to a: CGFloat, _ d: Double, _ done: (() -> Void)? = nil) {
+        NSAnimationContext.runAnimationGroup({ c in
+            c.duration = d; c.timingFunction = .init(name: .easeInEaseOut); window?.animator().alphaValue = a
+        }, completionHandler: done)
+    }
+    /// Marcar a opção em outro modo já leva a sala para trás dos ícones.
+    @objc func toggleAmbient() {
+        if ambient {
+            prefs.set(false, forKey: "soTocando"); leaving?.cancel()
+            if window?.isVisible != true { show() } else { fadeRoom(to: 1, 0.3) }
+        } else if mode == "fundo" { prefs.set(true, forKey: "soTocando"); if !sounding { retire() } }
+        else { prefs.set(true, forKey: "soTocando"); enterWall() }
+    }
+
     func place(alpha: CGFloat = 1) {
+        dismissed = false; leaving?.cancel(); if ambient, !sounding { retire() }
         window?.contentView = nil
         window?.delegate = nil
         window?.orderOut(nil)
@@ -377,6 +425,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         for t in Theme.all { add(t.title, #selector(setScene), t.id, on: scene == t.id, to: sc) }
         let mo = sub("Exibição", in: menu)
         for (t, v) in [("Janela", "janela"), ("Tela cheia", "cheia"), ("Papel de parede (atrás dos ícones)", "fundo")] { add(t, #selector(setMode), v, on: mode == v, to: mo) }
+        mo.addItem(.separator()); add("Papel de parede só quando estiver tocando", #selector(toggleAmbient), on: ambient, to: mo)
         add("Letra na parede", #selector(toggleWords), on: prefs.bool(forKey: "letra"), to: menu)
         if mode != "fundo" { add("Mostrar o relógio agora", #selector(restNow), to: menu) }
         let mon = sub("Monitor", in: menu), current = targetScreen().uuid
@@ -411,7 +460,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         switch i.representedObject as? String { case "next": player.send(.next); case "previous": player.send(.previous); default: player.send(.playpause) }
     }
     @objc func setSource(_ i: NSMenuItem) { prefs.set(i.representedObject, forKey: "source"); player.refresh(force: true) }
-    @objc func toggle() { if window?.isVisible == true { window?.orderOut(nil); configure() } else { show() } }
+    @objc func toggle() { if window?.isVisible == true { dismissed = true; window?.orderOut(nil); configure() } else { show() } }
     @objc func closeWindow() { if NSApp.keyWindow === window { window?.orderOut(nil); configure() } else { NSApp.keyWindow?.performClose(nil) } }
     @objc func setScene(_ i: NSMenuItem) { prefs.set(i.representedObject, forKey: "scene"); configure() }
     @objc func setMode(_ i: NSMenuItem) { let v = i.representedObject as? String; if v == mode { return }; if v == "fundo" { return enterWall() }; transition { self.prefs.set(v, forKey: "mode") } }

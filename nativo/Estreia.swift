@@ -80,12 +80,15 @@ final class Intro: NSView, NSTextFieldDelegate {
 
     private func apps() {
         guard let app else { return }
-        let p = app.player, all: [(String, String, Source, Int)] = [("Spotifast", "spotifast", p.fast, 0x3f9a63), ("Spotify", "spotify", p.official, 0x2b3a33), ("Apple Music", "music", p.apple, 0xc9404f)]
-        let side = min(bounds.width / 4.7, bounds.height * 0.34), gap = side * 0.34, w = side * 3 + gap * 2, t = words(tr("Onde você ouve música?"), max(22, min(46, bounds.width * 0.036)), .bold)
+        let p = app.player, all: [(String, String, Source, Int)] = [("Spotifast", "spotifast", p.fast, 0x3f9a63), ("Spotify", "spotify", p.official, 0x2b3a33), ("Apple Music", "music", p.apple, 0xc9404f), ("YouTube Music", "youtube", p.yt, 0xb82b2b)]
+        let side = min(bounds.width / 5.8, bounds.height * 0.32), gap = side * 0.28, w = side * CGFloat(all.count) + gap * CGFloat(all.count - 1), t = words(tr("Onde você ouve música?"), max(22, min(46, bounds.width * 0.036)), .bold)
         center(t, bounds.height * 0.13); let y = max(t.frame.maxY + side * 0.55, bounds.height * 0.4)
         for (i, (name, id, s, color)) in all.enumerated() {
-            let r = Record(side, name, s.installed.map { NSWorkspace.shared.icon(forFile: $0.path) }, color, state: tr(s.installed == nil ? "Não instalado" : s.app != nil ? "Aberto agora" : "Instalado"), live: s.app != nil) { [weak self] in self?.choose(id) }
-            r.on = s.installed != nil; r.frame.origin = CGPoint(x: ((bounds.width - w) / 2 + CGFloat(i) * (side + gap)).rounded(), y: y.rounded()); stage.addSubview(r); records.append(r)
+            let yt = s is YouTubeMusic, ready = yt || s.installed != nil, live = s.app != nil
+            let pic = s.installed.map { NSWorkspace.shared.icon(forFile: $0.path) } ?? (yt ? NSImage(systemSymbolName: "play.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 64, weight: .regular)) : nil)
+            let state = tr(live ? "Aberto agora" : s.installed != nil ? "Instalado" : yt ? "No navegador" : "Não instalado")
+            let r = Record(side, name, pic, color, state: state, live: live) { [weak self] in self?.choose(id) }
+            r.on = ready; r.frame.origin = CGPoint(x: ((bounds.width - w) / 2 + CGFloat(i) * (side + gap)).rounded(), y: y.rounded()); stage.addSubview(r); records.append(r)
         }
         let b = center(GlassButton("Detectar sozinho") { [weak self] in self?.choose("auto") }, min(bounds.height - 96, y + side + 100))
         center(words(tr("Dá pra trocar depois nos Ajustes."), 12, .regular, 0.5), b + 14)

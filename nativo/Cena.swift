@@ -483,10 +483,13 @@ final class SceneView: NSView {
     var tracks: (Info, Int, @escaping (Fetch) -> Void) -> Void = { _, _, _ in }
     /// O que está na prateleira: "recentes", "caixa" (a coleção escolhida) ou "fila".
     private var face = UserDefaults.standard.string(forKey: "prateleira") ?? (UserDefaults.standard.bool(forKey: "playlists") ? "caixa" : "recentes")
-    private var apple: Bool { s["app"] as? String == "Apple Music" }
+    private var nonSpotify: Bool {
+        if let src = s["source"] as? String { return src == "music" || src == "youtube" }
+        let a = s["app"] as? String; return a != nil && a != "Spotifast" && a != "Spotify"
+    }
     private var crates: [Crate] {
         // sem o Spotifast, os recentes são os que o próprio Discko viu tocar
-        if apple { return [Crate(id: "recentes", title: "Recentes", items: recents)] }
+        if nonSpotify { return [Crate(id: "recentes", title: "Recentes", items: recents)] }
         let seen = recents.filter { !($0["uri"] as? String ?? "").isEmpty }
         return own.contains { $0.id == "recentes" } || seen.isEmpty ? own : [Crate(id: "recentes", title: "Recentes", items: seen)] + own
     }
@@ -502,7 +505,7 @@ final class SceneView: NSView {
     private var chosen: Crate? { let l = crates.filter { $0.id != "recentes" }; return l.first { $0.id == crate } ?? l.first }
     private var lists: [Info] { face == "fila" ? line : chosen?.items ?? [] }
     /// Coleções só fazem sentido com Spotifast ou Spotify.
-    private var canBrowse: Bool { (chosen != nil || account != nil) && !apple }
+    private var canBrowse: Bool { (chosen != nil || account != nil) && !nonSpotify }
     private var onLists: Bool { face != "recentes" && canBrowse && !lists.isEmpty }
     func setCrates(_ l: [Crate]) { own = l; stock(); offset = min(offset, max(0, lists.count - shelf.count)); drawShelf() }
 
@@ -688,12 +691,13 @@ final class SceneView: NSView {
     /// Entrega ao painel o que há de novo.
     private func stock() {
         guard let l = library else { return }
-        if (account != nil && !apple) != (l.act.remote != nil) {
-            l.act.remote = account == nil || apple ? nil : { [weak self] in self?.account?.search($0, $1) }
-            l.act.enqueue = account == nil || apple ? nil : { [weak self] in self?.command("enqueue", $0) }
+        if (account != nil && !nonSpotify) != (l.act.remote != nil) {
+            l.act.remote = account == nil || nonSpotify ? nil : { [weak self] in self?.account?.search($0, $1) }
+            l.act.enqueue = account == nil || nonSpotify ? nil : { [weak self] in self?.command("enqueue", $0) }
         }
         let now: Info? = s["status"] as? String == "track" ? ["title": s["title"] ?? "", "artist": s["artist"] ?? "", "art": s["art"] ?? "", "agora": true] : nil
-        l.show(crates, line: line, now: now, apple: apple)
+        let other = nonSpotify ? (s["source"] as? String == "youtube" ? "YouTube Music" : (s["app"] as? String ?? "Apple Music")) : nil
+        l.show(crates, line: line, now: now, otherApp: other)
     }
     /// Na direita, sem cobrir o player quando os dois disputam o mesmo canto.
     private func placeLibrary(animated: Bool = false) {
@@ -781,10 +785,22 @@ final class SceneView: NSView {
         swing(viaRest: false); crackle.on = wantsCrackle && on; stir()
         return true
     }
+    private var isTrack: Bool { s["status"] as? String == "track" }
+    private var hasVolume: Bool { !isTrack || s["volume"] != nil }
+    private var hasShuffle: Bool { !isTrack || s["shuffle"] != nil }
+    private var hasRepeat: Bool { !isTrack || s["repeat"] != nil }
+    private var canSeek: Bool { (s["canSeek"] as? Bool ?? true) && duration > 0 && !asleep }
+    private var canNext: Bool { !isTrack || (s["canNext"] as? Bool ?? true) }
+    private var canPrev: Bool { !isTrack || (s["canPrev"] as? Bool ?? true) }
+
     private func showModes() {
         bar.queue.on = library != nil; bar.gear.on = panel != nil; bar.pin.on = pinned; bar.pin.icon(pinned ? "pin.fill" : "pin")
         bar.outlet = s["app"] as? String == "Spotifast" && s["status"] as? String == "track" ? s["device"] as? String ?? "" : nil
         bar.dj = s["dj"] != nil; bar.vibe.isEnabled = s["talk"] == nil; bar.vibe.alphaValue = s["talk"] == nil ? 1 : 0.45
+        bar.hasVolume = hasVolume; bar.hasShuffle = hasShuffle; bar.hasRepeat = hasRepeat
+        bar.track.enabled = canSeek
+        bar.next.isEnabled = canNext; bar.next.alphaValue = canNext ? 1 : 0.35
+        bar.previous.isEnabled = canPrev; bar.previous.alphaValue = canPrev ? 1 : 0.35
         bar.shuffle.on = s["shuffle"] as? Bool ?? false
         let r = s["repeat"] as? String ?? "off"; bar.again.on = r != "off"; bar.again.icon(r == "track" ? "repeat.1" : "repeat")
         let liked = s["liked"] as? Bool; bar.like.on = liked ?? false; bar.like.icon(liked == true ? "heart.fill" : "heart")
@@ -909,6 +925,7 @@ final class SceneView: NSView {
 
     private var vol = 50, volSent = -1, lastVol = 50, volHold = 0.0, volTimer: Timer?
     private func setVol(_ v: Int) {
+        guard hasVolume else { return }
         vol = max(0, min(100, v)); if vol > 0 { lastVol = vol }
         volHold = clock + 2000; bar.show(volume: vol)
         guard volTimer == nil else { return }
@@ -919,7 +936,7 @@ final class SceneView: NSView {
         volTimer = t; RunLoop.main.add(t, forMode: .common)
     }
     private func seek(_ ms: Double) {
-        guard duration > 0 else { return }
+        guard canSeek else { return }
         let to = max(0, min(duration - 500, ms))
         setPos(to); holdUntil = clock + 1500; command("seek", Int(to)); bar.time(now, duration)
         if playing { swing(viaRest: false) }
@@ -943,6 +960,9 @@ final class SceneView: NSView {
         case "screens": bar.pickScreen(displays) { [weak self] in self?.command("screen", $0) }
         case "shuffle", "repeat", "like":
             guard track, s["talk"] == nil, s["dj"] == nil || cmd == "like" else { return }
+            if cmd == "shuffle", !hasShuffle { return }
+            if cmd == "repeat", !hasRepeat { return }
+            if cmd == "like", s["liked"] == nil { return }
             modeHold = clock + 2500
             if cmd == "shuffle" { let on = !(s["shuffle"] as? Bool ?? false); s["shuffle"] = on; command("shuffle", on ? "on" : "off") }
             if cmd == "repeat" {
@@ -951,6 +971,8 @@ final class SceneView: NSView {
             }
             if cmd == "like" { s["liked"] = !(s["liked"] as? Bool ?? false); command("like", nil) }
             showModes()
+        case "next": if canNext { command(cmd, nil) }
+        case "previous": if canPrev { command(cmd, nil) }
         default: command(cmd, nil)
         }
     }

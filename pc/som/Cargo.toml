@@ -12,7 +12,7 @@ image.workspace = true
 windows = { version = "0.101", features = [
     "Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams",
     "Win32_Foundation", "Win32_Media_Audio", "Win32_Storage_Packaging_Appx", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
-    "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
 ] }
 # já vêm com o de cima; o `implement` e a espera com prazo precisam deles pelo nome
 windows-core = "0.101"

@@ -51,18 +51,20 @@ final class Slider: NSView {
     }
     required init?(coder: NSCoder) { nil }
     var lit = false { didSet { if lit != oldValue { place() } } }
+    var enabled = true { didSet { if enabled != oldValue { if !enabled { dragging = false; lit = false }; place() } } }
     override func accessibilityValue() -> Any? { Int((value * 100).rounded()) }
     override func layout() { super.layout(); place() }
     private func place() {
-        let h: CGFloat = lit || dragging ? 8 : 5, y = (bounds.height - h) / 2
+        let h: CGFloat = (enabled && (lit || dragging)) ? 8 : 5, y = (bounds.height - h) / 2
         rail.frame = CGRect(x: 0, y: y, width: bounds.width, height: h); rail.cornerRadius = h / 2
         fillBar.frame = CGRect(x: 0, y: y, width: max(0, min(1, value)) * bounds.width, height: h); fillBar.cornerRadius = min(h, fillBar.frame.width) / 2
+        fillBar.opacity = enabled ? 1 : 0.6
     }
     private func at(_ e: NSEvent) -> CGFloat { max(0, min(1, convert(e.locationInWindow, from: nil).x / max(1, bounds.width))) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with e: NSEvent) { dragging = true; value = at(e); move(value) }
-    override func mouseDragged(with e: NSEvent) { value = at(e); move(value) }
-    override func mouseUp(with e: NSEvent) { dragging = false; value = at(e); done(value); place() }
+    override func mouseDown(with e: NSEvent) { guard enabled else { return }; dragging = true; value = at(e); move(value) }
+    override func mouseDragged(with e: NSEvent) { guard enabled else { return }; value = at(e); move(value) }
+    override func mouseUp(with e: NSEvent) { guard enabled, dragging else { return }; dragging = false; value = at(e); done(value); place() }
 }
 
 /// Mapa dos monitores: clicar manda a janela para lá.
@@ -93,7 +95,15 @@ final class Bar: NSView, NSPopoverDelegate {
     private var buttons: [IconButton] { [shuffle, previous, play, next, again, like, words, scenes, devices, screens, full, mute, pin, gear, find, queue, vibe] }
     /// Aparelho onde a música está saindo; nil quando a fonte não deixa trocar.
     /// O DJ está tocando: aparece o botão dele, e aleatório e repetir não valem.
-    var dj = false { didSet { guard dj != oldValue else { return }; for b in [shuffle!, again!] { b.isEnabled = !dj; b.alphaValue = dj ? 0.35 : 1 }; needsLayout = true } }
+    var dj = false { didSet { guard dj != oldValue else { return }; updateLocks(); needsLayout = true } }
+    /// Controles que a fonte atual realmente oferece: o que não funciona some ou fica inativo.
+    var hasVolume = true { didSet { if hasVolume != oldValue { needsLayout = true } } }
+    var hasShuffle = true { didSet { if hasShuffle != oldValue { updateLocks(); needsLayout = true } } }
+    var hasRepeat = true { didSet { if hasRepeat != oldValue { updateLocks(); needsLayout = true } } }
+    private func updateLocks() {
+        shuffle.isEnabled = !dj && hasShuffle; shuffle.alphaValue = !dj && hasShuffle ? 1 : 0.35
+        again.isEnabled = !dj && hasRepeat; again.alphaValue = !dj && hasRepeat ? 1 : 0.35
+    }
     func retell() { buttons.forEach { $0.retell() }; track.setAccessibilityLabel(tr("Posição da música")); volume.setAccessibilityLabel(tr("Volume")) }
     var outlet: String? { didSet { if (outlet == nil) != (oldValue == nil) { needsLayout = true } } }
     private(set) var popover: NSPopover?
@@ -130,9 +140,10 @@ final class Bar: NSView, NSPopoverDelegate {
         // largo: a faixa e a sala à esquerda, música no meio, painéis e volume à direita
         let wide = w >= 640, side: CGFloat = wide ? 160 : 0
         let left = wide ? w - 2 * pad - 2 * (side + 24) : (w - 2 * pad - gap) * (small ? 0.6 : 0.63), lx = wide ? pad + side + 24 : pad, right = wide ? side : w - 2 * pad - gap - left, rx = w - pad - right
-        let mid: [IconButton] = small ? [previous, play, next] : [shuffle, previous, play, next, again]
+        let mid: [IconButton] = small ? [previous, play, next] : [hasShuffle ? shuffle : nil, previous, play, next, hasRepeat ? again : nil].compactMap { $0 }
         for b in buttons where b !== like { b.isHidden = false }; vibe.isHidden = !dj
-        shuffle.isHidden = small; again.isHidden = small; words.isHidden = small; gear.isHidden = small; find.isHidden = !wide; screens.isHidden = !wide; pos.isHidden = small; dur.isHidden = small; devices.isHidden = !wide || outlet == nil
+        shuffle.isHidden = small || !hasShuffle; again.isHidden = small || !hasRepeat; words.isHidden = small; gear.isHidden = small; find.isHidden = !wide; screens.isHidden = !wide; pos.isHidden = small; dur.isHidden = small; devices.isHidden = !wide || outlet == nil
+        mute.isHidden = !hasVolume; volume.isHidden = !hasVolume
         var x = lx + (left - CGFloat(mid.count) * 38 - 8 - CGFloat(mid.count - 1) * 6) / 2
         for b in mid { let s: CGFloat = b === play ? 46 : 38; b.frame = CGRect(x: x, y: 32 - s / 2, width: s, height: s); x += s + 6 }
         let tx: CGFloat = small ? 0 : 44
@@ -150,13 +161,13 @@ final class Bar: NSView, NSPopoverDelegate {
     }
 
     func hover(_ p: CGPoint?) {
-        for b in buttons { b.lit = p.map { !b.isHidden && b.frame.contains($0) } ?? false }
+        for b in buttons { b.lit = p.map { !b.isHidden && b.isEnabled && b.frame.contains($0) } ?? false }
         let over = p == nil || moving ? nil : buttons.first(where: \.lit)
         if over !== tipped { tipped = over; tipWait?.invalidate(); tipWait = nil
             if over == nil || tip.opacity > 0 { showTip() } // já tem uma aberta: a próxima vem na hora
             else { tipWait = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in self?.showTip() } }
         }
-        for s in [track, volume] { s.lit = p.map(s.frame.contains) ?? false }
+        for s in [track, volume] { s.lit = p.map { !s.isHidden && s.enabled && s.frame.contains($0) } ?? false }
     }
     // Dica própria: a do macOS demora e não aparece com outro app em foco.
     private let tip = Still()

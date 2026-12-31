@@ -32,6 +32,9 @@ struct Outlet { let id, name, kind: String, active: Bool }
 
 protocol Source: AnyObject {
     var bundleID: String { get }
+    var app: NSRunningApplication? { get }
+    var installed: URL? { get }
+    func open()
     func read(_ done: @escaping (Info) -> Void)
     func send(_ c: Command, done: @escaping () -> Void)
 }
@@ -310,9 +313,10 @@ final class Jump {
     }
 }
 
-/// Escolhe a fonte. No automático, o Spotifast tem prioridade e o Spotify só é consultado se ele não estiver tocando.
+/// Escolhe a fonte. No automático, quem estiver tocando ganha (Spotifast tem prioridade entre os que tocam).
 final class Player {
-    let fast = Spotifast(), official = Spotify(), apple = AppleMusic()
+    let fast = Spotifast(), official = Spotify(), apple = AppleMusic(), yt = YouTubeMusic()
+    private var all: [Source] { [fast, official, apple, yt] }
     var onChange: ((Info) -> Void)?
     let dj = DJ()
     private var active: Source?, pending = false, ticks = 0
@@ -329,12 +333,14 @@ final class Player {
     }
     /// A faixa guardada, parada onde estava. Só vale para o app que a pessoa escolheu.
     private func resting(_ from: Source?) -> (Info, Source)? {
-        guard var h = held, let s = ([fast, official, apple] as [Source]).first(where: { name($0) == h["app"] as? String }), s.installed != nil, from == nil || from === s else { return nil }
+        guard var h = held, let s = all.first(where: { sourceID($0) == h["source"] as? String || name($0) == h["app"] as? String }), s is YouTubeMusic || s.installed != nil, from == nil || from === s else { return nil }
         if h["playing"] as? Bool == true { h["position"] = min((h["position"] as? Int ?? 0) + Int(Date().timeIntervalSince(heldAt) * 1000), h["duration"] as? Int ?? 0); h["playing"] = false; held = h }
         return (h, s)
     }
-    private func name(_ s: Source) -> String { s is Spotify ? "Spotify" : s is AppleMusic ? "Apple Music" : "Spotifast" }
+    private func sourceID(_ s: Source) -> String { s is Spotify ? "spotify" : s is AppleMusic ? "music" : s is YouTubeMusic ? "youtube" : "spotifast" }
+    private func name(_ s: Source) -> String { s is Spotify ? "Spotify" : s is AppleMusic ? "Apple Music" : s is YouTubeMusic ? "YouTube Music" : "Spotifast" }
     var choice: String { UserDefaults.standard.string(forKey: "source") ?? "auto" }
+    func stop() { yt.stop() }
 
     func start() {
         DistributedNotificationCenter.default().addObserver(forName: .init("com.spotify.client.PlaybackStateChanged"), object: nil, queue: .main) { [weak self] _ in self?.refresh(force: true) }
@@ -344,7 +350,8 @@ final class Player {
         // fechou o app de música: a sala pausa na hora
         for n in [NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didLaunchApplicationNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(forName: n, object: nil, queue: .main) { [weak self] n in
-                guard let self, let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier, [fast.bundleID, official.bundleID, apple.bundleID].contains(id) else { return }
+                guard let self, let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier,
+                      [fast.bundleID, official.bundleID, apple.bundleID].contains(id) || YouTubeMusic.isDedicated(id) || YouTubeMusic.isBrowser(id) else { return }
                 refresh(force: true)
             }
         }
@@ -367,29 +374,43 @@ final class Player {
             var i = i
             if i["status"] as? String == "idle", let (h, from) = resting(choice == "auto" ? nil : target) { i = h; active = from }
             if s !== fast, i["dj"] != nil { i["dj"] = nil }
-            i["app"] = name(target); i["closed"] = target.app == nil
+            if (i["app"] as? String ?? "").isEmpty { i["app"] = name(target) }
+            i["source"] = sourceID(target); i["closed"] = target.app == nil
             if i["status"] as? String == "track", i["talk"] == nil { if i["playing"] as? Bool == true || held?["key"] as? String != i["key"] as? String { keep(i) } else { held = i } }
             if i["playing"] as? Bool == true { lively = Date() }
             onChange?(i)
         }
+        if choice == "youtube" {
+            return yt.read(force: force) { emit($0, self.yt) }
+        }
         if let only: Source = choice == "spotify" ? official : choice == "music" ? apple : nil {
+            yt.stop()
             guard slow else { pending = false; return }
             return only.read { emit($0, only) }
         }
         fast.read { raw in
             let a = self.fast.app == nil ? raw : self.dj.read(raw), hasTrack = a["status"] as? String == "track"
-            if self.choice == "spotifast" || a["playing"] as? Bool == true { return emit(a, self.fast) }
-            let others = ([self.official, self.apple] as [Source]).filter { $0.app != nil }
+            if self.choice == "spotifast" || a["playing"] as? Bool == true { self.yt.stop(); return emit(a, self.fast) }
+            var others: [Source] = ([self.official, self.apple] as [Source]).filter { $0.app != nil }
+            if self.yt.anyCandidateRunning { others.append(self.yt) } else { self.yt.stop() }
             guard !others.isEmpty else { return emit(a, hasTrack ? self.fast : nil) }
-            guard slow else { self.pending = false; return }
-            // quem estiver tocando ganha; ninguém tocando, fica o primeiro que tiver uma faixa
+            guard slow || self.yt.hasActiveTrack else { self.pending = false; return }
+            // quem estiver tocando ganha; ninguém tocando, fica quem já estava ativo (ou o primeiro com faixa)
+            let rank = { (x: Info?, s: Source?) -> Int in
+                guard x?["status"] as? String == "track" else { return x?["status"] as? String == "denied" ? 1 : 0 }
+                return s === self.active ? 3 : 2
+            }
             func ask(_ i: Int, _ best: (Info, Source)?) {
                 guard i < others.count else { return best.map { emit($0.0, $0.1) } ?? emit(a, nil) }
-                others[i].read { b in
-                    if b["playing"] as? Bool == true { return emit(b, others[i]) }
-                    let rank = { (x: Info?) in x?["status"] as? String == "track" ? 2 : x?["status"] as? String == "denied" ? 1 : 0 }
-                    ask(i + 1, rank(b) > rank(best?.0) ? (b, others[i]) : best)
+                let src = others[i]
+                let step: (Info) -> Void = { b in
+                    if b["playing"] as? Bool == true {
+                        if !(src is YouTubeMusic) { self.yt.stop() }
+                        return emit(b, src)
+                    }
+                    ask(i + 1, rank(b, src) > rank(best?.0, best?.1) ? (b, src) : best)
                 }
+                if let y = src as? YouTubeMusic { y.read(force: force, step) } else { src.read(step) }
             }
             ask(0, hasTrack ? (a, self.fast) : nil)
         }
@@ -399,15 +420,16 @@ final class Player {
         if choice == "music" { return apple }
         if choice == "spotify" { return official }
         if choice == "spotifast" { return fast }
+        if choice == "youtube" { return yt }
         if let active { return active }
-        return ([fast, official, apple] as [Source]).first { $0.installed != nil } ?? fast
+        return ([fast, official, apple, yt] as [Source]).first { $0.installed != nil } ?? fast
     }
     /// O app do Spotify não deixa buscar de fora: quem busca é a conta, se estiver ligada.
     var cannotSearch: Bool { target is Spotify }
     /// O Spotifast toca uma faixa solta; quem toca dentro da playlist é a conta.
     var needsAccountForContext: Bool { target is Spotifast && target.app != nil }
     /// Só o Spotifast e o Spotify entendem endereços spotify:.
-    var speaksSpotify: Bool { !(target is AppleMusic) }
+    var speaksSpotify: Bool { target is Spotifast || target is Spotify }
     func send(_ c: Command) {
         if case .volume = c { return target.send(c) {} }
         lively = Date(); if target is Spotifast { dj.sent(c) }

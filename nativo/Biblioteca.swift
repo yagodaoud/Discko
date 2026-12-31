@@ -22,8 +22,9 @@ final class Library: NSView, NSTableViewDataSource, NSTableViewDelegate, NSTextF
     private var prev: IconButton!, shut: IconButton!, clear: IconButton!, link: GlassButton?
     private(set) var tab: String
     var act: Actions { didSet { refill() } }
-    /// Apple Music: sem fila nem coleções do Spotify.
-    private var apple = false
+    /// Fonte que não é Spotify (Apple Music, YouTube Music): sem fila nem coleções do Spotify.
+    private var otherApp: String?
+    private var nonSpotify: Bool { otherApp != nil }
     private var crates: [Crate] = [], line: [Info] = [], now: Info?, sig = ""
     private var rows: [Row] = [], query = "", kind = "", found: [Info] = [], wait = false, lost = false, later: DispatchWorkItem?
     /// Altura que mostra a lista inteira, sem sobra embaixo. Buscando, fica no máximo para não pular a cada letra.
@@ -73,16 +74,16 @@ final class Library: NSView, NSTableViewDataSource, NSTableViewDelegate, NSTextF
     // MARK: Conteúdo
 
     /// Só remonta quando algo que aparece mudou, para não perder a rolagem.
-    func show(_ c: [Crate], line l: [Info], now n: Info?, apple a: Bool) {
-        let s = "\(a)|\(c.map { "\($0.id)\($0.items.count)\($0.items.first?["uri"] ?? "")\($0.order.count)" })|\(l.map { $0["uri"] as? String ?? "" })|\(n?["title"] ?? "")\(n?["art"] ?? "")"
+    func show(_ c: [Crate], line l: [Info], now n: Info?, otherApp o: String?) {
+        let s = "\(o ?? "")|\(c.map { "\($0.id)\($0.items.count)\($0.items.first?["uri"] ?? "")\($0.order.count)" })|\(l.map { $0["uri"] as? String ?? "" })|\(n?["title"] ?? "")\(n?["art"] ?? "")"
         guard s != sig else { return }
-        sig = s; crates = c.filter { $0.id != "fila" }; line = l; now = n; apple = a
+        sig = s; crates = c.filter { $0.id != "fila" }; line = l; now = n; otherApp = o
         if !tabs.contains(where: { $0.0 == tab }) { tab = tabs.first?.0 ?? "recentes" }
         refill(top: false)
     }
     /// Na ordem que a pessoa arrumou; coleção nova vai para o fim.
     private var tabs: [(String, String)] {
-        let l = (apple ? [] : [("fila", tr("Fila"))]) + crates.map { ($0.id, tr($0.title)) }
+        let l = (nonSpotify ? [] : [("fila", tr("Fila"))]) + crates.map { ($0.id, tr($0.title)) }
         return l.enumerated().sorted { a, b in (order.firstIndex(of: a.element.0) ?? 100 + a.offset) < (order.firstIndex(of: b.element.0) ?? 100 + b.offset) }.map(\.element)
     }
 
@@ -118,7 +119,7 @@ final class Library: NSView, NSTableViewDataSource, NSTableViewDelegate, NSTextF
     /// Quantas linhas de espera desenhar: o tamanho da playlist quando já se sabe, para o painel não mudar de altura.
     private func expected(_ x: Info) -> Int { let n = (x["artist"] as? String ?? "").split(separator: " "); return n.count == 2 && (n[1].hasPrefix("música") || n[1].hasPrefix("song")) ? min(8, Int(n[0]) ?? 8) : 8 }
     private func results() -> [Row] {
-        if let u = spotifyLink(query), !apple { return [.action("Tocar este link", icon: "link") { [weak self] in self?.act.pick(["uri": u]) }] }
+        if let u = spotifyLink(query), !nonSpotify { return [.action("Tocar este link", icon: "link") { [weak self] in self?.act.pick(["uri": u]) }] }
         func flat(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil) }
         let parts = flat(query).split(separator: " "), q = query; var seen = Set<String>()
         func fresh(_ i: Info) -> Bool { seen.insert(i["uri"] as? String ?? "").inserted && (kind.isEmpty || sort(i) == kind) }
@@ -127,8 +128,12 @@ final class Library: NSView, NSTableViewDataSource, NSTableViewDelegate, NSTextF
         if !far.isEmpty { out += [.head("No Spotify")] + far.map { .item($0, depth: 0) } }
         guard act.remote == nil else { return out }
         func go(_ t: String, _ icon: String, _ k: String) -> Row { .action(t, icon: icon) { [weak self] in self?.act.find(q, k) } }
-        return out + (apple ? [.head("No Música"), go(tr("Tocar “%@”", q), "music.note", "track")]
-            : [.head("Tocar do Spotify"), go(tr("Música “%@”", q), "music.note", "track"), go(tr("Álbum “%@”", q), "square.stack", "album"), go(tr("Artista “%@”", q), "person.fill", "artist"), go(tr("Playlist “%@”", q), "music.note.list", "playlist")])
+        if let otherApp {
+            let head = otherApp == "YouTube Music" ? "No YouTube Music" : "No Música"
+            let action = otherApp == "YouTube Music" ? tr("Buscar “%@”", q) : tr("Tocar “%@”", q)
+            return out + [.head(head), go(action, "music.note", "track")]
+        }
+        return out + [.head("Tocar do Spotify"), go(tr("Música “%@”", q), "music.note", "track"), go(tr("Álbum “%@”", q), "square.stack", "album"), go(tr("Artista “%@”", q), "person.fill", "artist"), go(tr("Playlist “%@”", q), "music.note.list", "playlist")]
     }
     private func sort(_ i: Info) -> String { i["kind"] as? String ?? (i["uri"] as? String ?? "").split(separator: ":").dropFirst().first.map(String.init) ?? "" }
 
@@ -157,7 +162,7 @@ final class Library: NSView, NSTableViewDataSource, NSTableViewDelegate, NSTextF
     // MARK: Entrar numa playlist, com a capa crescendo
 
     /// O DJ escolhe na hora, não tem lista para mostrar: o clique já toca.
-    private func enterable(_ x: Info) -> Bool { !apple && x["uri"] as? String != DJ.uri && (sort(x) == "playlist" || act.remote != nil && ["album", "artist"].contains(sort(x))) }
+    private func enterable(_ x: Info) -> Bool { !nonSpotify && x["uri"] as? String != DJ.uri && (sort(x) == "playlist" || act.remote != nil && ["album", "artist"].contains(sort(x))) }
     private static let big = CGRect(x: (width - 168) / 2, y: 66, width: 168, height: 168)
     private func enter(_ x: Info, _ cell: Cell) {
         let from = cell.convert(cell.cover, to: self), pic = cell.picture

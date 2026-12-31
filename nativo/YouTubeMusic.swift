@@ -240,6 +240,10 @@ final class YouTubeMusic: Source {
             DispatchQueue.main.async {
                 for (sig, p) in updates { self.rememberProbe(sig, p) }
                 guard let chosen = Self.pick(clients, extraBundles: extras) else {
+                    // trocou de faixa e a capa nova ainda não chegou (~1 s): segura a anterior em vez de esvaziar a sala
+                    if let cur = self.current, clients.contains(where: { $0.pid == cur.pid && Self.undecided($0, tries: self.probes[Self.artSignature($0)]?.tries ?? 0) }) {
+                        return done(Self.info(from: cur, art: self.resolveArt(cur, allowFallback: false), extraBundles: extras))
+                    }
                     self.current = nil
                     return done(["status": "idle"])
                 }
@@ -319,6 +323,11 @@ final class YouTubeMusic: Source {
     }
 
     // MARK: Classificação pura (testável com amostras gravadas)
+
+    /// Tocando, sem álbum e com a capa a caminho: ainda não dá para dizer se é música ou vídeo.
+    static func undecided(_ c: MediaClient, tries: Int) -> Bool {
+        c.playing && !c.title.isEmpty && !c.artist.isEmpty && c.album.isEmpty && c.artW == 0 && tries < 4
+    }
 
     static func artSignature(_ c: MediaClient) -> String {
         "\(c.pid)|\(c.bundle)|\(c.title)|\(c.artist)|\(c.album)|\(c.artId)"

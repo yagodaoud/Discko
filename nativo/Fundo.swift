@@ -71,7 +71,7 @@ extension Camera {
     /// O que tem que aparecer inteiro: disco, capa e letra.
     var keep: CGRect {
         let l = at(-1, 0).x, r = at(1, 0).x, t = at(0, -1).y, b = at(0, 1).y, s = sleeve.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
-        return CGRect(x: l, y: t, width: r - l, height: b - t).union(s).union(wall)
+        return CGRect(x: l, y: t, width: r - l, height: b - t).union(s).union(wall.isEmpty ? .null : wall)
     }
     /// Desliza a foto, sem deixar beirada vazia, até o que importa sair de baixo do Dock e da barra de menus.
     func dodge(_ o: CGPoint, _ k: CGFloat, _ size: CGSize, _ i: NSEdgeInsets) -> CGPoint {

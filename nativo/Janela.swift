@@ -1,5 +1,6 @@
 import AppKit
 import ServiceManagement
+import UniformTypeIdentifiers
 
 // MARK: - Janela
 
@@ -59,6 +60,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
             playlists.tracks(String(uri.dropFirst(17))) { $0.map(done) ?? ask() } // primeiro o que já está no Mac
         }
         view.trackID = { [weak self] in self?.playlists.id($0, $1, cutBy: $2) }
+        Craft.start { [weak self] in guard let self else { return }; if scene.hasPrefix("tema:") { view.refresh(); configure() }; view.panel?.fill() }
         watchDesk(); place(alpha: ambient ? 0 : 1); if ambient { window?.orderOut(nil) } // só entra em cena quando a música tocar
         player.onChange = { [weak self] s in 
             guard let self else { return }
@@ -72,6 +74,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         }
         jump.next = { [weak self] in self?.player.send(.next) }
         player.start()
+        Studio.use = { [weak self] in self?.prefs.set($0, forKey: "scene"); self?.configure(); self?.view.panel?.fill() }
         updater.changed = { [weak self] in self?.showUpdate() }; updater.leaving = { [weak self] in self?.account.handOver() }; updater.watch()
         if !prefs.bool(forKey: "escolheu") { view.openIntro(self, .hello); introMoved() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -86,6 +89,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
     @objc func update() { updater.go() }
 
     /// Fechar a janela não encerra o app; clicar no ícone da Dock traz ela de volta.
+    func applicationShouldTerminate(_ a: NSApplication) -> NSApplication.TerminateReply { Studio.open?.leave() == false ? .terminateCancel : .terminateNow }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ n: Notification) { player.stop() }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -422,7 +426,8 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
     }
     private func looks(_ menu: NSMenu) {
         let sc = sub("Tema", in: menu)
-        for t in Theme.all { add(t.title, #selector(setScene), t.id, on: scene == t.id, to: sc) }
+        for t in Theme.shown { add(t.title, #selector(setScene), t.id, on: scene == t.id, to: sc) }
+        sc.addItem(.separator()); add("Criar tema…", #selector(newTheme), to: sc); add("Abrir tema…", #selector(openTheme), to: sc)
         let mo = sub("Exibição", in: menu)
         for (t, v) in [("Janela", "janela"), ("Tela cheia", "cheia"), ("Papel de parede (atrás dos ícones)", "fundo")] { add(t, #selector(setMode), v, on: mode == v, to: mo) }
         mo.addItem(.separator()); add("Papel de parede só com música", #selector(toggleAmbient), on: ambient, to: mo)
@@ -464,6 +469,38 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
     @objc func closeWindow() { if NSApp.keyWindow === window { window?.orderOut(nil); configure() } else { NSApp.keyWindow?.performClose(nil) } }
     @objc func setScene(_ i: NSMenuItem) { prefs.set(i.representedObject, forKey: "scene"); configure() }
     @objc func setMode(_ i: NSMenuItem) { let v = i.representedObject as? String; if v == mode { return }; if v == "fundo" { return enterWall() }; transition { self.prefs.set(v, forKey: "mode") } }
+
+    // MARK: Temas de fora
+
+    @objc func newTheme() { Studio.show() }
+    func editTheme(_ id: String) { if let p = Craft.theme(id)?.pack { Studio.show(p) } }
+    func removeTheme(_ id: String) {
+        guard let t = Craft.theme(id), let p = t.pack else { return }
+        let a = NSAlert(); a.messageText = tr("Mover o tema “%@” para o Lixo?", t.name); a.addButton(withTitle: tr("Mover para o Lixo")); a.addButton(withTitle: tr("Cancelar"))
+        guard a.runModal() == .alertFirstButtonReturn else { return }; if scene == id { prefs.set("auto", forKey: "scene") }; Craft.remove(p.id); configure()
+    }
+    @objc func openTheme() {
+        let o = NSOpenPanel(); o.canChooseDirectories = true; o.allowedContentTypes = [UTType(filenameExtension: Pack.ext), .zip].compactMap { $0 }; o.message = tr("Escolha um arquivo .disckotheme ou a pasta de um tema.")
+        NSApp.activate(ignoringOtherApps: true); if o.runModal() == .OK, let u = o.url { offer(u) }
+    }
+    /// Dois cliques num .disckotheme.
+    func application(_ a: NSApplication, open urls: [URL]) { DispatchQueue.main.async { for u in urls.prefix(5) where u.isFileURL { self.offer(u) } } } // na abertura, espera a sala existir
+    /// Mostra de quem é o tema antes de instalar. A foto só abre depois de conferida.
+    private func offer(_ u: URL) {
+        let a = NSAlert(); var dir: ObjCBool = false; _ = FileManager.default.fileExists(atPath: u.path, isDirectory: &dir)
+        do {
+            let p = try Pack(u), old = Craft.list.first { $0.id == p.id }; var about = [p.author.isEmpty ? tr("Sem autor") : tr("Por %@", p.author), p.license.isEmpty ? tr("Sem licença informada") : p.license]
+            if let old { about.append(tr("Troca o tema “%@”, que você já tem.", old.name)) }
+            a.messageText = tr("Instalar o tema “%@”?", p.name); a.informativeText = about.joined(separator: "\n"); a.addButton(withTitle: tr("Instalar e usar")); a.addButton(withTitle: tr("Cancelar")); if dir.boolValue { a.addButton(withTitle: tr("Abrir no editor")) }
+            if dir.boolValue, let i = Craft.thumb(p) { a.icon = NSImage(cgImage: i, size: .zero) }
+            NSApp.activate(ignoringOtherApps: true)
+            switch a.runModal() {
+            case .alertFirstButtonReturn: prefs.set("tema:" + (try Craft.install(u)).id, forKey: "scene"); configure(); view.panel?.fill()
+            case .alertThirdButtonReturn: Studio.show(p)
+            default: break
+            }
+        } catch { let e = NSAlert(); e.messageText = tr("Esse tema não pôde ser aberto"); e.informativeText = error.localizedDescription; e.runModal() }
+    }
     @objc func setScreen(_ i: NSMenuItem) { if let v = i.representedObject as? String { move(to: v) } }
     @objc func toggleCrackle() { prefs.set(!prefs.bool(forKey: "crackle"), forKey: "crackle"); configure() }
     @objc func restNow() { if window?.isVisible != true { place() }; view.restNow() }

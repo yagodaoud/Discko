@@ -63,11 +63,15 @@ final class Panel: NSView {
 
         open("Sala")
         let tw = (cw - 12) / 4
-        for (i, t) in Theme.all.enumerated() {
+        for (i, t) in Theme.shown.enumerated() {
             let b = ThemeButton(frame: CGRect(x: 6 + CGFloat(i % 4) * tw, y: cy + CGFloat(i / 4) * 76, width: tw, height: 76)), a = app.view.palette, pair = t.id == "capa" && a != nil ? [a!.light.cgColor, a!.room.cgColor] : t.swatch.map { hex($0) }
             b.set(t, pair, on: t.id == app.scene) { [weak self] in p.set(t.id, forKey: "scene"); app.configure(); self?.fill() }; card.addSubview(b)
+            if t.pack != nil { b.menu = Choices([("Editar tema…", { app.editTheme(t.id) }), ("Mover para o Lixo", { app.removeTheme(t.id) })]) }
         }
-        cy += CGFloat((Theme.all.count + 3) / 4) * 76 + 4
+        cy += CGFloat((Theme.shown.count + 3) / 4) * 76 + 4
+        let make = GlassButton("Criar tema…", icon: "paintbrush", size: 12) { app.newTheme() }, get = GlassButton("Abrir tema…", size: 12) { app.openTheme() }
+        make.frame.origin = CGPoint(x: 14, y: cy + 2); get.frame.origin = CGPoint(x: make.frame.maxX + 8, y: cy + 2); card.addSubview(make); card.addSubview(get); cy += 44
+        for (n, why) in Craft.broken.prefix(3) { let l = words("\(n): \(why)", 11, .regular, 0.6, wrap: cw - 28); l.frame.origin = CGPoint(x: 14, y: cy); card.addSubview(l); cy += l.frame.height + 8 }
         slide("Força da cor", CGFloat(taste.tint - 15) / 85, { "\(percent(15, $0))%" }, live: false) { p.set(percent(15, $0), forKey: "forcaCor"); app.configure() }
         flip("Nome na capa", "Música, artista e álbum", taste.title) { p.set(!$0, forKey: "semTitulo"); app.configure() }
         flip("Por cima da barra do Mac", "Em tela cheia, a sala vai até o topo", !p.bool(forKey: "barraDoMac")) { p.set(!$0, forKey: "barraDoMac"); app.configure() }
@@ -88,7 +92,9 @@ final class Panel: NSView {
             for (i, f) in all.enumerated() { row.addSubview(PaintButton(frame: CGRect(x: CGFloat(i) * 34, y: 0, width: 34, height: 34), f, on: f.id == now) { [weak self] in keep(f.id, key); self?.fill() }) }
             line(name, all.first { $0.id == now }?.title ?? all[0].title, row)
         }
-        paints("Toca-discos", Finish.decks, d.deck, "toca"); paints("Madeira", Finish.woods, d.wood, "madeira")
+        if Theme.of(app.scene).pack == nil { // só as fotos do app têm a máscara de cada peça
+            paints("Toca-discos", Finish.decks, d.deck, "toca"); paints("Madeira", Finish.woods, d.wood, "madeira")
+        }
         let sky = words(tr("Clima"), 13, .medium, 0.95); sky.frame.origin = CGPoint(x: 14, y: cy + 10); card.addSubview(sky); cy += 32
         let airs = [("Do tema", "auto", "sparkles"), ("Nada", "nada", "circle.slash"), ("Chuva", "chuva", "cloud.rain"), ("Neve", "neve", "snowflake"), ("Poeira", "poeira", "sun.max")], aw = (cw - 20) / CGFloat(airs.count)
         for (i, (name, id, icon)) in airs.enumerated() {
@@ -155,4 +161,11 @@ private final class PaintButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     @objc private func fire() { act() }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+}
+
+/// Menu do botão direito.
+final class Choices: NSMenu {
+    private var acts: [() -> Void] = []
+    convenience init(_ l: [(String, () -> Void)]) { self.init(title: ""); acts = l.map(\.1); for (i, x) in l.enumerated() { let m = addItem(withTitle: tr(x.0), action: #selector(go(_:)), keyEquivalent: ""); m.target = self; m.tag = i } }
+    @objc private func go(_ m: NSMenuItem) { acts[m.tag]() }
 }

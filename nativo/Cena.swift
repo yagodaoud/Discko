@@ -16,6 +16,7 @@ final class Covers {
             return i.cropping(to: CGRect(x: (i.width - n) / 2, y: (i.height - n) / 2, width: n, height: n)) ?? i
         }
         if let d = files[url] { return done(open(d)) }
+        if url.hasPrefix("amostra:") { return done(Craft.sample(url)) }
         if url.hasPrefix("file://"), let u = URL(string: url), u.path.contains("/Discko/capas/") { return done((try? Data(contentsOf: u)).flatMap(open)) }
         guard let u = URL(string: url), u.scheme == "https" else { return done(nil) }
         net.dataTask(with: u) { [weak self] d, r, _ in
@@ -94,7 +95,7 @@ final class SceneView: NSView {
     var command: (String, Any?) -> Void = { _, _ in }
 
     // camadas, de trás para a frente
-    private let stage = Still(), plates = Still(), sleeve = Still(), plane = Still(), spin = Still(), pin = Still(), armLayer = Still(), glow = CAGradientLayer(), weather = Still(), air = Air()
+    private let stage = Still(), plates = Still(), sleeve = Still(), vinyl = Still(), plane = Still(), spin = Still(), pin = Still(), armLayer = Still(), front = Still(), glow = CAGradientLayer(), weather = Still(), air = Air()
     private let ring = CAShapeLayer(), pill = Still(), dusk = Still(), hours = Still(), wall = Wall(), sign = Still()
     private var shelf: [Still] = []
     let top = TopView(frame: .zero)
@@ -118,7 +119,7 @@ final class SceneView: NSView {
         super.init(frame: frame)
         wantsLayer = true; layer?.backgroundColor = hex(0x0b0f10); layer?.masksToBounds = true
         layer?.insertSublayer(stage, at: 0)
-        for l in [plates, wall, sleeve, plane, pin, armLayer, glow, weather, air, ring, sign, pill, dusk] as [CALayer] { stage.addSublayer(l) }
+        for l in [plates, wall, sleeve, vinyl, plane, pin, armLayer, front, glow, weather, air, ring, sign, pill, dusk] as [CALayer] { stage.addSublayer(l) }
         plane.addSublayer(spin); spin.minificationFilter = .trilinear; plane.minificationFilter = .trilinear
         glow.type = .radial; glow.startPoint = CGPoint(x: 0.5, y: 0.5); glow.endPoint = CGPoint(x: 1, y: 1)
         dusk.backgroundColor = rgba(6, 5, 6, 0.86); top.dusk.backgroundColor = dusk.backgroundColor; dusk.opacity = 0; dusk.isHidden = true; dusk.addSublayer(hours)
@@ -142,14 +143,16 @@ final class SceneView: NSView {
 
     private func fit(_ size: CGSize, _ c: Camera) -> (CGFloat, CGPoint) {
         let k = max(size.width / c.W, size.height / c.H)
-        let o = CGPoint(x: (size.width - c.W * k) / 2, y: (size.height - c.H * k) * 0.62)
+        var o = CGPoint(x: (size.width - c.W * k) / 2, y: (size.height - c.H * k) * 0.62)
+        // foto deitada numa janela em pé (ou o contrário): o disco e a capa ficam no meio
+        if c.own != nil, c.tall != (size.height > size.width) { let b = Quad.box(c.sleeve + [c.at(-1, 0), c.at(1, 0)]); o = CGPoint(x: min(0, max(size.width - c.W * k, size.width / 2 - b.midX * k)), y: min(0, max(size.height - c.H * k, size.height / 2 - b.midY * k))) }
         return (k, desk.map { c.dodge(o, k, size, $0) } ?? o)
     }
     override func layout() {
         super.layout()
         placeBar()
         guard bounds.width > 1, bounds.height > 1, let scale = window?.backingScaleFactor else { return }
-        let c = bounds.height > bounds.width ? Camera.alta : .larga
+        let c = look.camera(tall: bounds.height > bounds.width)
         if baked == bounds.size, bakedScale == scale { return }
         if painter != nil, c.name == cam.name, inLiveResize {
             // enquanto arrasta a borda, a cena pronta só é esticada; ao soltar, assa no tamanho novo
@@ -254,18 +257,18 @@ final class SceneView: NSView {
     }
 
     /// Prepara a cena inteira para este tamanho de tela.
-    private func bake(animated: Bool) {
-        let scale = window?.backingScaleFactor ?? 2, c = bounds.height > bounds.width ? Camera.alta : .larga
+    private func bake(animated: Bool, keep: Bool = false) {
+        let scale = window?.backingScaleFactor ?? 2, c = look.camera(tall: bounds.height > bounds.width)
         let (k, o) = fit(bounds.size, c)
         let crop = CGRect(x: o.x * scale, y: o.y * scale, width: c.W * k * scale, height: c.H * k * scale)
-        guard let p = Plate(c, look.photo, wash, taste.decor, w: Int((bounds.width * scale).rounded()), h: Int((bounds.height * scale).rounded()), crop: crop) else { return }
-        let turned = c.name != cam.name || painter == nil
+        guard let p = keep && plate != nil ? plate : Plate(c, look.photo, wash, taste.decor, w: Int((bounds.width * scale).rounded()), h: Int((bounds.height * scale).rounded()), crop: crop) else { return }
+        let turned = c.name != cam.name || painter == nil || keep; writtenOf = ""
         cam = c; plate = p; baked = bounds.size; bakedScale = scale; bakedScene = scene
         let paint = Painter(cam: c, plate: p, k: k, origin: o, scale: scale, scene: look.photo, bright: taste.decor.bright); painter = paint
         stage.setAffineTransform(.identity); stage.anchorPoint = .zero; stage.position = .zero; stage.bounds = bounds
         plates.frame = bounds; dusk.frame = bounds; top.plates.frame = bounds; top.dusk.frame = bounds; tone += 1; shine()
 
-        lay(p, animated)
+        if !keep { lay(p, animated) }
 
         if turned { arm = Arm(c); armA = target(0) }
         let r0: CGFloat = 0.345, A = c.at(-r0, 0), B = c.at(r0, 0), C = c.at(0, -r0), E = c.at(0, r0), m = k / (2 * r0 * 170)
@@ -274,9 +277,10 @@ final class SceneView: NSView {
         plane.setAffineTransform(CGAffineTransform(a: (B.x - A.x) * m, b: (B.y - A.y) * m, c: (E.x - C.x) * m, d: (E.y - C.y) * m, tx: 0, ty: 0))
         spin.bounds = plane.bounds; spin.position = CGPoint(x: 170, y: 170)
         if let (i, box) = paint.spindle() { pin.contents = i; pin.frame = paint.frame(box) }
+        dressOwn()
         glow.actions = ["bounds": NSNull(), "position": NSNull()]
         glow.bounds = CGRect(x: 0, y: 0, width: 1500 * k, height: 1500 * k); glow.position = CGPoint(x: c.lamp.x * k + o.x, y: c.lamp.y * k + o.y)
-        glow.isHidden = look.room.day
+        glow.isHidden = look.room.day || c.own?.light == false
         while shelf.count > c.shelf.count { shelf.removeLast().removeFromSuperlayer() }
         while shelf.count < c.shelf.count { let l = Still(); stage.insertSublayer(l, below: sleeve); shelf.append(l) }
         if shelfArt.count != shelf.count { shelfArt = Array(repeating: "", count: shelf.count); shelfItem = Array(repeating: nil, count: shelf.count) }
@@ -293,6 +297,20 @@ final class SceneView: NSView {
         let a = CABasicAnimation(keyPath: "opacity"); a.fromValue = 0; a.duration = 1.6; a.timingFunction = .init(name: .easeInEaseOut); fresh.add(a, forKey: "in")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { old.forEach { $0.removeFromSuperlayer() } }
     }
+
+    // MARK: Temas de fora
+
+    /// O que a foto não tem e o app pinta, e o que passa na frente do disco.
+    private func dressOwn() {
+        guard let p = painter else { return }
+        if let (i, box) = p.platter() { vinyl.contents = i; vinyl.frame = p.frame(box) } else { vinyl.contents = nil }
+        front.contents = p.foreground(); front.frame = bounds
+    }
+    /// O tema mudou no disco ou no editor. `keep`: a foto é a mesma, só as peças andaram.
+    func refresh(keep: Bool = false) { if painter != nil { bake(animated: !keep && visible && !demo, keep: keep) } }
+    /// Palco do editor: não reage ao mouse nem mostra o player.
+    var demo = false
+    func sample(_ v: [Verse]) { verses = v; wall.set(v); sing() }
 
     // MARK: Cor do álbum
 
@@ -324,6 +342,7 @@ final class SceneView: NSView {
                 let paint = Painter(cam: c, plate: new, k: p.k, origin: p.origin, scale: p.scale, scene: name, bright: d.bright)
                 self.plate = new; self.painter = paint; self.lay(new, self.visible && !relit); self.shine(relit ? 0.2 : 1.6)
                 if let (i, _) = paint.spindle() { self.pin.contents = i }
+                self.dressOwn()
                 if self.again { self.again = false; return self.recolor(relit: true) }
                 if relit { self.paintSleeve(false); self.paintDisc(false); for i in self.shelf.indices { self.paintShelf(i, false) } }
             }
@@ -331,7 +350,7 @@ final class SceneView: NSView {
     }
     /// Abajur e botões ligados acompanham a cor.
     private func shine(_ time: Double = 1.6) {
-        let d = taste.decor, base = wash?.light ?? NSColor(srgbRed: 1, green: 0.63, blue: 0.27, alpha: 1), far = d.warm < 0 ? NSColor(srgbRed: 0.86, green: 0.92, blue: 1, alpha: 1) : NSColor(srgbRed: 1, green: 0.48, blue: 0.14, alpha: 1)
+        let d = taste.decor, base = wash?.light ?? cam.own?.lamp ?? NSColor(srgbRed: 1, green: 0.63, blue: 0.27, alpha: 1), far = d.warm < 0 ? NSColor(srgbRed: 0.86, green: 0.92, blue: 1, alpha: 1) : NSColor(srgbRed: 1, green: 0.48, blue: 0.14, alpha: 1)
         let c = base.blended(withFraction: CGFloat(abs(d.warm)) / 100 * 0.7, of: far) ?? base, power = 1 + CGFloat(d.bright) / 100 * (d.bright < 0 ? 0.9 : 0.7)
         CATransaction.begin(); CATransaction.setAnimationDuration(time)
         glow.colors = [c.withAlphaComponent(0.17 * power).cgColor, c.withAlphaComponent(0.06 * power).cgColor, c.withAlphaComponent(0).cgColor]
@@ -352,8 +371,8 @@ final class SceneView: NSView {
         guard let p = painter else { return }
         let w = cam.wall, day = look.room.day, pane = look.room.pane // a janela atrás tem luzes próprias: pede sombra mais funda e versos menos apagados
         wall.frame = CGRect(x: w.minX * p.k + p.origin.x, y: w.minY * p.k + p.origin.y, width: w.width * p.k, height: w.height * p.k)
-        let lamp = wash?.light ?? NSColor(srgbRed: 1, green: 0.66, blue: 0.34, alpha: 1), warm = lamp.blended(withFraction: 0.78, of: .white) ?? .white
-        wall.dress(ink: warm.withAlphaComponent(0.94).cgColor, halo: pane ? rgba(6, 8, 14, 0.9) : day ? rgba(20, 30, 26, 0.6) : lamp.withAlphaComponent(0.55).cgColor, size: max(13, (cam.tall ? 50 : 46) * p.k), scale: p.scale, faint: pane ? (0.62, 0.46) : (0.42, 0.24))
+        let lamp = wash?.light ?? cam.own?.lamp ?? NSColor(srgbRed: 1, green: 0.66, blue: 0.34, alpha: 1), warm = lamp.blended(withFraction: 0.78, of: .white) ?? .white
+        wall.dress(ink: warm.withAlphaComponent(0.94).cgColor, halo: pane ? rgba(6, 8, 14, 0.9) : day ? rgba(20, 30, 26, 0.6) : lamp.withAlphaComponent(0.55).cgColor, size: max(13, (cam.tall ? 50 : 46) * p.k * (cam.own == nil ? 1 : min(1.6, max(0.5, w.width / (cam.tall ? 1140 : 760))))), scale: p.scale, faint: pane ? (0.62, 0.46) : (0.42, 0.24))
     }
     private func findWords() {
         let key = s["key"] as? String ?? "", track = s["status"] as? String == "track"
@@ -555,7 +574,7 @@ final class SceneView: NSView {
     func setCrates(_ l: [Crate]) { own = l; stock(); offset = min(offset, max(0, lists.count - shelf.count)); drawShelf() }
 
     /// Área da prateleira com a etiqueta logo abaixo, em pontos da janela.
-    private var shelfZone: CGRect { let b = cam.shelf.map { quad($0).boundingBox }.reduce(CGRect.null) { $0.union($1) }; return CGRect(x: b.minX - 8, y: b.minY - 4, width: b.width + 16, height: tagFrame.maxY + 6 - b.minY + 4) }
+    private var shelfZone: CGRect { if cam.shelf.isEmpty { return .zero }; let b = cam.shelf.map { quad($0).boundingBox }.reduce(CGRect.null) { $0.union($1) }; return CGRect(x: b.minX - 8, y: b.minY - 4, width: b.width + 16, height: tagFrame.maxY + 6 - b.minY + 4) }
     private var tagIDs: [String] { ["recentes"] + (chosen == nil ? [] : ["caixa"]) + ["fila", "tudo"] }
     private var tagWords: [String] { tagIDs.map { tr($0 == "caixa" ? chosen?.title ?? "" : $0 == "fila" ? "Fila" : $0 == "tudo" ? "Ver tudo" : "Recentes") } }
     private var tagParts: [CGFloat] { tagWords.map { ceil(($0 as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width) + 24 } }
@@ -902,6 +921,7 @@ final class SceneView: NSView {
         arm.angle(radius: playing && duration > 0 ? 0.95 - 0.5 * CGFloat(min(1, (now + ahead) / duration)) : 1.15)
     }
     private func paintArm() {
+        if cam.own?.arm == false { armLayer.contents = nil; return }
         guard let p = painter, let (i, r) = arm.paint(angle: armA, raised: armH, px: p.px, scene: p.scene) else { return }
         armLayer.contents = i; armLayer.frame = CGRect(x: r.minX * p.k + p.origin.x, y: r.minY * p.k + p.origin.y, width: r.width * p.k, height: r.height * p.k)
     }
@@ -926,6 +946,9 @@ final class SceneView: NSView {
     /// Para fotos de teste: pula as transições.
     func settle() { moves = []; move = nil; armH = 0; armA = target(0); rate = goal; paintArm(); wake() }
 
+    /// Tudo parado no mesmo ponto, para comparar duas fotos.
+    func freeze() { ramp(); goal = 0; rate = 0; spin.setAffineTransform(.identity); armA = arm.angle(radius: 0.7); paintArm(); bar.isHidden = true; for l in [glow, weather, spin] as [CALayer] { l.removeAllAnimations() } }
+
     // MARK: Luz, folhas e chuva
 
     private func breathe() {
@@ -937,7 +960,7 @@ final class SceneView: NSView {
         glow.add(a, forKey: "breathe")
     }
     private var blowing = "", pane: (IOSurface, String)?
-    private var sky: String { taste.decor.air == "auto" ? look.room.air : taste.decor.air }
+    private var sky: String { taste.decor.air == "auto" ? look.air : taste.decor.air }
     /// A imagem só é aberta na cena dela.
     private func wind() {
         blow(); fall()
@@ -1121,6 +1144,7 @@ final class SceneView: NSView {
         (on ? NSCursor.pointingHand : .arrow).set()
     }
     private func wake() {
+        if demo { return }
         stir()
         if dozing || intro != nil || desk != nil { return }
         if quiet {
@@ -1164,6 +1188,7 @@ final class SceneView: NSView {
     /// O mouse está mesmo sobre a sala, e não sobre outra janela na frente dela.
     private var inside: Bool { guard let w = window, w.isVisible, !w.ignoresMouseEvents else { return false }; return w.frame.contains(NSEvent.mouseLocation) && NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == w.windowNumber }
     private func pointer(_ e: NSEvent) {
+        if demo { return }
         let p = convert(e.locationInWindow, from: nil), at = spot(p); defer { aim(p); feel(p) }
         if locked != nil, bar.popover?.isShown != true { if at == locked { wake(); bar.hover(nil); showTag(true); return }; locked = nil }
         wake(); bar.hover(at == .bar ? bar.convert(p, from: self) : nil)

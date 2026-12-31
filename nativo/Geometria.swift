@@ -1,0 +1,219 @@
+import AppKit
+import CoreImage
+
+// MARK: - Do contorno arrastado às contas da câmera
+
+/// O contorno do disco como a pessoa o vê: o meio, a meia largura e o ponto mais baixo (contado do meio).
+struct Oval: Equatable {
+    var c: CGPoint, w: CGFloat, low: CGPoint
+    var left: CGPoint { CGPoint(x: c.x - w, y: c.y) }
+    var right: CGPoint { CGPoint(x: c.x + w, y: c.y) }
+    var top: CGPoint { CGPoint(x: c.x - low.x, y: c.y - low.y) }
+    var bottom: CGPoint { CGPoint(x: c.x + low.x, y: c.y + low.y) }
+}
+
+extension Disc {
+    /// Um círculo deitado, visto por uma câmera sem inclinação para os lados, cai em x = cx + (aX + dZ)/(1 - kZ), y = cy + bZ/(1 - kZ).
+    /// Os pontos de cima e de baixo são Z = ∓1; o mais largo fica em Z = k. Com isso a elipse e a câmera viram uma na outra sem aproximação.
+    var oval: Oval {
+        let q = 1 - k * k
+        return Oval(c: CGPoint(x: cx + d * k / q, y: cy + b * k / q), w: a / sqrt(q), low: CGPoint(x: d / q, y: b / q))
+    }
+    /// `k` é quanto o lado de trás encolhe. Sem ele, vale o de uma lente comum. `size` é o tamanho da foto.
+    init(_ o: Oval, k want: CGFloat? = nil, in size: CGSize, painted: Bool = false) {
+        let far = 1.05 * max(size.width, size.height)
+        func solve(_ k: CGFloat) -> (cy: CGFloat, a: CGFloat, b: CGFloat, sin: CGFloat) {
+            let q = 1 - k * k, a = o.w * sqrt(q), b = o.low.y * q, cy = o.c.y - o.low.y * k
+            return (cy, a, b, min(0.9995, max(0.03, (b - (cy - size.height / 2) * k) / a)))
+        }
+        var k = want ?? 0
+        if want == nil { for _ in 0..<30 { let s = solve(k); k = min(0.35, s.a / far * sqrt(1 - s.sin * s.sin)) } }
+        let s = solve(k), cos = sqrt(1 - s.sin * s.sin), tilt = want == nil ? s.a / far * s.sin : min(0.3, k / max(0.2, cos) * s.sin)
+        self.init(cx: o.c.x - o.low.x * k, cy: s.cy, a: s.a, b: s.b, d: o.low.x * (1 - k * k), k: k, e: max(0, s.a * cos - (s.cy - size.height / 2) * tilt), k2: tilt, painted: painted)
+        e = min(e, a * 1.6)
+    }
+    /// O pino do meio só desliza na linha entre o ponto de trás e o da frente: é ele que diz a perspectiva.
+    static func depth(_ o: Oval, pinAt y: CGFloat) -> CGFloat { o.low.y < 1 ? 0 : min(0.35, max(0, (o.c.y - y) / o.low.y)) }
+
+    func at(_ X: CGFloat, _ Z: CGFloat, _ h: CGFloat = 0) -> CGPoint { let w = 1 - k * Z - k2 * h; return CGPoint(x: cx + (a * X + d * Z) / w, y: cy + (b * Z - e * h) / w) }
+    /// Onde a base do braço fica, em raios do disco.
+    func plane(_ p: CGPoint) -> CGPoint { let w0 = 1 - k2 * Arm.h, Z = ((p.y - cy) * w0 + e * Arm.h) / (b + (p.y - cy) * k); return CGPoint(x: ((p.x - cx) * (w0 - k * Z) - d * Z) / a, y: Z) }
+    static let reach: ClosedRange<CGFloat> = 1.08...1.6
+    func reaches(_ p: CGPoint) -> Bool { let q = plane(p); return Self.reach.contains(hypot(q.x, q.y)) }
+    /// O lugar possível mais perto do pedido.
+    func pull(_ p: CGPoint) -> CGPoint {
+        let q = plane(p), r = hypot(q.x, q.y); guard r.isFinite, r > 0.01, !Self.reach.contains(r) else { return r.isFinite && r > 0.01 ? p : at(1.12, -0.62, Arm.h) }
+        let s = min(1.59, max(1.09, r)) / r; return at(q.x * s, q.y * s, Arm.h)
+    }
+}
+
+/// Quatro cantos: em cima à esquerda, em cima à direita, embaixo à direita, embaixo à esquerda.
+enum Quad {
+    static func fits(_ q: [CGPoint]) -> Bool {
+        guard q.count == 4 else { return false }
+        return (0..<4).allSatisfy { i in let a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4]; return hypot(b.x - a.x, b.y - a.y) >= 24 && (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > 200 } && q[1].x > q[0].x
+    }
+    static func box(_ q: [CGPoint]) -> CGRect { let x = q.map(\.x), y = q.map(\.y); return CGRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!) }
+    static func of(_ r: CGRect) -> [CGPoint] { [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)] }
+    /// Torto o bastante para a capa precisar de perspectiva.
+    static func skewed(_ q: [CGPoint]) -> Bool { let b = box(q), r = of(b), most = max(b.width, b.height) * 0.025; return zip(q, r).contains { hypot($0.x - $1.x, $0.y - $1.y) > most } }
+    static func size(_ q: [CGPoint]) -> CGSize {
+        func far(_ i: Int, _ j: Int) -> CGFloat { hypot(q[i].x - q[j].x, q[i].y - q[j].y) }
+        return CGSize(width: max(far(0, 1), far(3, 2)), height: max(far(0, 3), far(1, 2)))
+    }
+    /// Do quadrado de lado 1 para os quatro cantos, com perspectiva.
+    static func warp(_ q: [CGPoint]) -> (CGPoint) -> CGPoint {
+        let s = CGPoint(x: q[0].x - q[1].x + q[2].x - q[3].x, y: q[0].y - q[1].y + q[2].y - q[3].y), u = CGPoint(x: q[1].x - q[2].x, y: q[1].y - q[2].y), v = CGPoint(x: q[3].x - q[2].x, y: q[3].y - q[2].y)
+        let t = u.x * v.y - v.x * u.y, g = (s.x * v.y - v.x * s.y) / t, h = (u.x * s.y - s.x * u.y) / t
+        return { p in
+            let w = g * p.x + h * p.y + 1
+            return CGPoint(x: ((q[1].x - q[0].x + g * q[1].x) * p.x + (q[3].x - q[0].x + h * q[3].x) * p.y + q[0].x) / w, y: ((q[1].y - q[0].y + g * q[1].y) * p.x + (q[3].y - q[0].y + h * q[3].y) * p.y + q[0].y) / w)
+        }
+    }
+}
+
+// MARK: - O tema como câmera
+
+extension Camera {
+    /// O que só um tema de fora diz.
+    struct Own {
+        var file: URL?, image: CGImage?, mask: URL?, lamp: NSColor?
+        var wall = CGRect.zero, cut: CGPath?, front: [[CGPoint]] = []
+        var paper = true, shelfPaper = true, vinyl = false, arm = true, post = false, light = true, steel = false
+    }
+}
+
+extension Layout {
+    var size: CGSize { CGSize(width: W, height: H) }
+    /// A câmera de uma cena do próprio app, no formato dos temas.
+    init(_ c: Camera, image: String) {
+        self.image = image; H = c.H; tall = c.tall; disc = Disc(cx: c.cx, cy: c.cy, a: c.a, b: c.b, d: c.d, k: c.k, e: c.e, k2: c.k2)
+        disc.pin = CGRect(x: c.pin.l, y: c.pin.t, width: c.pin.r - c.pin.l, height: c.pin.b - c.pin.t); arm = c.hole; light = c.lamp; sleeve = c.sleeve; shelf = c.shelf; lyrics = c.wall
+        c.front?.applyWithBlock { e in let p = e.pointee.points
+            switch e.pointee.type { case .moveToPoint: cut.append(Stroke(kind: "M", to: p[0])); case .addLineToPoint: cut.append(Stroke(kind: "L", to: p[0])); case .addQuadCurveToPoint: cut.append(Stroke(kind: "Q", to: p[1], by: p[0])); default: break }
+        }
+    }
+    var path: CGPath? {
+        guard !cut.isEmpty else { return nil }
+        let p = CGMutablePath(); for s in cut { switch s.kind { case "M": if !p.isEmpty { p.closeSubpath() }; p.move(to: s.to); case "L": p.addLine(to: s.to); default: p.addQuadCurve(to: s.to, control: s.by) } }
+        p.closeSubpath(); return p
+    }
+    /// O disco passa na frente da capa quando os dois se cruzam na foto.
+    mutating func crop() {
+        let n = 72; guard cut.isEmpty || cut.count == n else { return } // um recorte feito à mão sabe mais: passa pela caixa também
+        let o = disc.oval, ring = (0..<n).map { i -> CGPoint in let t = CGFloat(i) / CGFloat(n) * 2 * .pi; return CGPoint(x: o.c.x + o.w * cos(t) + o.low.x * sin(t), y: o.c.y + o.low.y * sin(t)) }
+        let p = CGMutablePath(), q = CGMutablePath(); p.addLines(between: ring); p.closeSubpath(); q.addLines(between: sleeve); q.closeSubpath()
+        func r(_ v: CGFloat) -> CGFloat { (v * 100).rounded() / 100 }
+        cut = p.intersects(q) ? ring.enumerated().map { Stroke(kind: $0.offset == 0 ? "M" : "L", to: CGPoint(x: r($0.element.x), y: r($0.element.y))) } : []
+    }
+    func camera(_ name: String, _ home: URL?, _ lamp: Int?, image pic: CGImage? = nil) -> Camera {
+        let d = disc, w = d.a * 0.026, pin = d.pin ?? CGRect(x: d.cx - w, y: d.cy - max(d.e * 0.08, w * 1.4), width: 2 * w, height: max(d.e * 0.08, w * 1.4) + 1)
+        var c = Camera(name: name, W: W, H: H, cx: d.cx, cy: d.cy, a: d.a, b: d.b, d: d.d, k: d.k, e: d.e, k2: d.k2, hole: arm ?? d.at(1.12, -0.62, Arm.h), lamp: light ?? CGPoint(x: W * 0.15, y: H * 0.5),
+                       pin: (pin.minX, pin.minY, pin.maxX, pin.maxY), arm: .zero, sleeve: sleeve, shelf: shelf, tall: tall)
+        c.own = Camera.Own(file: home?.appendingPathComponent(image), image: pic, mask: mask.flatMap { m in home?.appendingPathComponent(m) }, lamp: lamp.flatMap { NSColor(cgColor: hex($0)) }, wall: lyrics ?? .zero, cut: path, front: front,
+                           paper: blank, shelfPaper: shelfBlank, vinyl: d.painted, arm: arm != nil, post: post, light: light != nil, steel: d.pin == nil)
+        return c
+    }
+}
+
+extension Pack {
+    /// Uma cena do app como tema: serve de ponto de partida e de prova de que o formato dá conta.
+    init(scene t: Theme, id: String) {
+        self.id = id; name = tr(t.title); author = "Discko"; license = "MIT"; source = "ai"; swatch = t.swatch
+        mood = ["manha": "day", "chuva": "rain"][t.photo] ?? "night"; weather = ["manha": "leaves", "chuva": "rain"][t.photo] ?? "none"
+        wide = Layout(.larga, image: "wide.webp"); tall = Layout(.alta, image: "tall.webp")
+        if let p = t.palette { func n(_ c: NSColor) -> Int { let c = c.usingColorSpace(.sRGB)!; return Int((c.redComponent * 255).rounded()) << 16 | Int((c.greenComponent * 255).rounded()) << 8 | Int((c.blueComponent * 255).rounded()) }; room = (n(p.room), n(p.light), p.strength) }
+    }
+    /// As fotos dessa cena, que moram dentro do app.
+    static func stock(_ t: Theme) -> (String) throws -> Data { { n in
+        guard let u = Bundle.main.url(forResource: "\(n.hasPrefix("tall") ? "alta" : "larga")-\(t.photo)", withExtension: "webp", subdirectory: "img") else { throw Flaw("Falta a imagem “%@”.", n) }; return try Data(contentsOf: u)
+    } }
+    /// A foto certa para o formato da janela. Se o tema só tem uma, ela serve para os dois.
+    func camera(tall t: Bool) -> Camera? { (t ? tall ?? wide : wide ?? tall).map { $0.camera("\(id)/\($0.tall ? "tall" : "wide")/\(mark)", home, light, image: pics[$0.image]) } }
+}
+
+// MARK: - Peças pintadas quando a foto não tem as dela
+
+private let warper = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: NSNull()])
+
+extension Painter {
+    /// Capa sem papel branco por baixo, ou inclinada: pintada de frente e depois posta em perspectiva.
+    func poster(_ art: CGImage?, _ q: [CGPoint], card: Card?, paper: Bool) -> (IOSurface, CGRect)? {
+        let z = Quad.size(q), w = max(1, z.width.rounded()), h = max(1, z.height.rounded()), whole = CGRect(x: 0, y: 0, width: w, height: h)
+        guard w < 9000, h < 9000, let flat = bitmap(Int(w), Int(h), { c in
+            if let art { c.put(art, whole) } else { fallback(c, whole) }
+            if !paper { c.setFillColor(shade); c.fill(whole) }
+            if let card { print(card, c, whole) }
+        }) else { return nil }
+        let m = paper ? 0 : 40 * px, box = Quad.box(q).insetBy(dx: -m, dy: -m).integral
+        // no Core Image a origem fica embaixo
+        func up(_ p: CGPoint) -> CIVector { CIVector(x: p.x - box.minX, y: box.maxY - p.y) }
+        let bent = CIImage(cgImage: flat, options: [.colorSpace: NSNull()]).applyingFilter("CIPerspectiveTransform", parameters: ["inputTopLeft": up(q[0]), "inputTopRight": up(q[1]), "inputBottomRight": up(q[2]), "inputBottomLeft": up(q[3])])
+        guard let pic = warper.createCGImage(bent, from: CGRect(origin: .zero, size: box.size), format: .BGRA8, colorSpace: sRGB) else { return nil }
+        let img = sheet(Int(box.width), Int(box.height)) { c in
+            c.translateBy(x: -box.minX, y: -box.minY)
+            if !paper { // a sombra segura a capa na parede ou na mesa
+                c.saveGState(); c.setShadow(offset: CGSize(width: 5 * px, height: -9 * px), blur: 26 * px, color: rgba(0, 0, 0, 0.62)); c.path(q); c.setFillColor(rgba(20, 16, 14)); c.fillPath(); c.restoreGState()
+            }
+            c.saveGState(); c.path(q); c.clip(); c.put(pic, box)
+            if paper, let light = plate.region(box) { c.setBlendMode(.multiply); c.put(light, box); c.setBlendMode(.normal) }
+            c.path(q); c.setStrokeColor(rgba(60, 50, 40, 0.18)); c.setLineWidth(4 * px); c.strokePath(); c.restoreGState()
+            if card != nil, let front = cam.front { var t = CGAffineTransform(a: px, b: 0, c: 0, d: px, tx: origin.x * scale, ty: origin.y * scale); c.setBlendMode(.clear); c.addPath(front.copy(using: &t)!); c.fillPath() }
+        }
+        return img.map { ($0, box) }
+    }
+    /// O tanto que a hora do dia escurece uma capa pintada pelo app.
+    private var shade: CGColor { ["noite": rgba(34, 17, 6, 0.3), "chuva": rgba(8, 16, 24, 0.28)][scene] ?? rgba(20, 14, 8, 0.08) }
+
+    /// Vinil inteiro e base do braço, para a foto que não tem toca-discos.
+    func platter() -> (IOSurface, CGRect)? {
+        guard let own = cam.own, own.vinyl || own.post else { return nil }
+        func ring(_ r: CGFloat, _ h: CGFloat, at c: CGPoint = .zero) -> [CGPoint] { (0..<180).map { let t = CGFloat($0) / 90 * .pi; return cam.at(c.x + r * cos(t), c.y + r * sin(t), h) } }
+        let foot = Arm(cam).p, all = ring(1.12, -0.1) + ring(1.12, 0.05) + (own.post ? ring(0.2, -0.05, at: foot) + ring(0.2, 0.12, at: foot) : [])
+        let box = toPx(Quad.box(all).insetBy(dx: -40, dy: -40)).integral
+        let img = sheet(Int(box.width), Int(box.height)) { c in
+            c.translateBy(x: -box.minX + origin.x * scale, y: -box.minY + origin.y * scale); c.scaleBy(x: px, y: px)
+            func fill(_ p: [CGPoint], _ color: CGColor) { c.setFillColor(color); c.path(p); c.fillPath() }
+            /// Um cilindro: a lateral vai do contorno de baixo até o de cima.
+            func drum(_ r: CGFloat, _ low: CGFloat, _ high: CGFloat, at p: CGPoint = .zero, _ side: [(CGFloat, CGColor)], _ top: CGColor) {
+                let a = ring(r, low, at: p), b = ring(r, high, at: p), box = Quad.box(a + b)
+                c.saveGState(); for i in stride(from: 0, to: 180, by: 3) { c.addLines(between: [a[i], a[(i + 3) % 180], b[(i + 3) % 180], b[i]]); c.closePath() }; c.addLines(between: a); c.closePath(); c.clip(using: .winding)
+                c.drawLinearGradient(gradient(side), start: CGPoint(x: box.minX, y: 0), end: CGPoint(x: box.maxX, y: 0), options: []); c.restoreGState(); fill(b, top)
+            }
+            func ground(_ p: [CGPoint], _ blur: CGFloat) { c.saveGState(); c.setShadow(offset: CGSize(width: 8 * px, height: -10 * px), blur: blur * px, color: rgba(0, 0, 0, 0.7)); fill(p, rgba(0, 0, 0)); c.restoreGState() }
+            if own.vinyl {
+                ground(ring(1, -0.06), 34)
+                drum(1.0, -0.07, -0.005, [(0, hex(0x4d3a1b)), (0.25, hex(0xc49a4c)), (0.4, hex(0xffe6ae)), (0.6, hex(0xb0863c)), (1, hex(0x3a2a12))], hex(0x2a2018))
+                fill(ring(0.99, 0), hex(0x0e0c0b))
+                for i in 0..<34 { let r = 0.4 + CGFloat(i) * 0.0171; c.path(ring(r, 0)); c.setStrokeColor(rgba(255, 246, 232, i % 9 == 4 ? 0.11 : 0.045)); c.setLineWidth(max(0.6, cam.a * 0.0035)); c.strokePath() }
+                // dois feixes de luz, como em todo vinil
+                c.saveGState(); c.path(ring(0.985, 0)); c.clip()
+                for (t, a) in [(-2.3, 0.2), (0.84, 0.16)] as [(CGFloat, CGFloat)] { for j in 0..<7 {
+                    let w = 0.05 + CGFloat(j) * 0.035; var p = [cam.at(0, 0)]; for s in stride(from: -w, through: w, by: w / 6) { p.append(cam.at(1.05 * cos(t + s), 1.05 * sin(t + s))) }; fill(p, rgba(255, 238, 214, a / 7))
+                } }
+                c.restoreGState()
+                fill(ring(0.36, 0), hex(0x15100d)); fill(ring(0.345, 0), hex(0xd9cfbf))
+            }
+            if own.post {
+                ground(ring(0.12, -0.04, at: foot), 16)
+                let steel: [(CGFloat, CGColor)] = [(0, hex(0x3a3733)), (0.3, hex(0xd8d2c8)), (0.5, hex(0x8d8780)), (0.75, hex(0xb9b2a8)), (1, hex(0x2c2926))]
+                drum(0.125, -0.05, -0.025, at: foot, steel, hex(0x86807a)); drum(0.075, -0.025, 0.035, at: foot, steel, hex(0xa39d95))
+            }
+            c.setBlendMode(.sourceAtop); c.setFillColor(shade); c.fill(CGRect(x: -1e4, y: -1e4, width: 3e4, height: 3e4))
+        }
+        return img.map { ($0, box) }
+    }
+
+    /// O pedaço da própria foto que passa na frente de tudo. Já vem com a cor do tema.
+    func foreground() -> IOSurface? {
+        guard let own = cam.own, !own.front.isEmpty || own.mask != nil else { return nil }
+        let whole = CGRect(x: 0, y: 0, width: plate.w, height: plate.h)
+        return sheet(plate.w, plate.h) { c in
+            guard let pic = plate.region(whole) else { return }
+            if !own.front.isEmpty {
+                c.saveGState(); for p in own.front { c.addLines(between: p.map(toPx)); c.closePath() }; c.clip(using: .winding); c.put(pic, whole); c.restoreGState()
+            }
+            if let u = own.mask, let m = Picture.open(u), let cutout = bitmap(plate.w, plate.h, { b in b.put(m, toPx(CGRect(x: 0, y: 0, width: cam.W, height: cam.H))); b.setBlendMode(.sourceIn); b.put(pic, whole) }) { c.put(cutout, whole) }
+        }
+    }
+}

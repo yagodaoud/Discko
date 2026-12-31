@@ -214,9 +214,9 @@ final class Bar: NSView, NSPopoverDelegate {
 
     func pickScene(_ now: String, album: Palette?, _ pick: @escaping (String) -> Void) {
         if let p = popover, p.isShown { p.close(); return }
-        let cols = 4, w: CGFloat = 92, h: CGFloat = 78, rows = (Theme.all.count + cols - 1) / cols
+        let cols = 4, w: CGFloat = 92, h: CGFloat = 78, rows = (Theme.shown.count + cols - 1) / cols
         let v = NSView(frame: CGRect(x: 0, y: 0, width: CGFloat(cols) * w + 20, height: CGFloat(rows) * h + 20)), p = NSPopover(), c = NSViewController()
-        for (i, t) in Theme.all.enumerated() {
+        for (i, t) in Theme.shown.enumerated() {
             let b = ThemeButton(frame: CGRect(x: 10 + CGFloat(i % cols) * w, y: v.frame.height - 10 - CGFloat(i / cols + 1) * h, width: w, height: h))
             let pair = t.id == "capa" && album != nil ? [album!.light.cgColor, album!.room.cgColor] : t.swatch.map { hex($0) }
             b.set(t, pair, on: t.id == now) { [weak p] in p?.close(); pick(t.id) }
@@ -257,12 +257,13 @@ final class ThemeButton: NSButton {
     private let dot = CAGradientLayer(), halo = CALayer()
     func set(_ t: Theme, _ pair: [CGColor], on: Bool, _ act: @escaping () -> Void) {
         self.act = act; target = self; action = #selector(fire); isBordered = false; title = ""; wantsLayer = true; focusRingType = .none
-        setAccessibilityLabel(tr(t.title)); toolTip = t.id == "auto" ? tr("Manhã de dia, hora dourada às 16h, noite às 18h") : t.id == "capa" ? tr("A sala pega as cores do disco que está tocando") : nil
+        setAccessibilityLabel(t.name); toolTip = t.id == "auto" ? tr("Manhã de dia, hora dourada às 16h, noite às 18h") : t.id == "capa" ? tr("A sala pega as cores do disco que está tocando") : nil
         halo.frame = CGRect(x: bounds.midX - 23, y: 5, width: 46, height: 46); halo.cornerRadius = 23; halo.borderWidth = 2; halo.borderColor = rgba(255, 255, 255, on ? 0.95 : 0)
         dot.frame = CGRect(x: bounds.midX - 18, y: 10, width: 36, height: 36); dot.cornerRadius = 18; dot.colors = pair; dot.startPoint = .zero; dot.endPoint = CGPoint(x: 1, y: 1)
         if t.id == "auto" { dot.locations = [0.5, 0.5] }
+        if let p = t.pack, let i = Craft.thumb(p) { dot.contents = i; dot.contentsGravity = .resizeAspectFill; dot.masksToBounds = true; dot.colors = nil }
         dot.borderWidth = 0.5; dot.borderColor = rgba(255, 255, 255, 0.3)
-        let name = NSTextField(labelWithString: tr(t.title)); name.font = .systemFont(ofSize: 11, weight: on ? .semibold : .regular); name.textColor = NSColor(white: 1, alpha: on ? 1 : 0.75); name.alignment = .center
+        let name = NSTextField(labelWithString: t.name); name.font = .systemFont(ofSize: 11, weight: on ? .semibold : .regular); name.textColor = NSColor(white: 1, alpha: on ? 1 : 0.75); name.alignment = .center; name.lineBreakMode = .byTruncatingTail
         name.frame = CGRect(x: 0, y: 56, width: bounds.width, height: 16)
         layer?.addSublayer(halo); layer?.addSublayer(dot); addSubview(name)
     }

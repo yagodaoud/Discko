@@ -2,13 +2,13 @@ import AppKit
 
 /// Continuação da sala por cima da barra de menus, com uma hora discreta. Copia o que a cena desenha.
 final class TopView: NSView {
-    let plates = Still(), weather = Still(), dusk = Still(), time = Still()
+    let plates = Still(), weather = Still(), air = Air(), dusk = Still(), time = Still()
     private var said = "", minute = 0
     override var isFlipped: Bool { true }
     override init(frame: NSRect) {
         super.init(frame: frame); wantsLayer = true; layer?.masksToBounds = true
         dusk.opacity = 0; weather.isHidden = true
-        for l in [plates, weather, dusk, time] { layer?.addSublayer(l) }
+        for l in [plates, weather, air, dusk, time] { layer?.addSublayer(l) }
     }
     required init?(coder: NSCoder) { nil }
     func tell(force: Bool = false) {

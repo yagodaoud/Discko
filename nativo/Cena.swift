@@ -89,7 +89,7 @@ final class SceneView: NSView {
     var command: (String, Any?) -> Void = { _, _ in }
 
     // camadas, de trás para a frente
-    private let stage = Still(), plates = Still(), sleeve = Still(), plane = Still(), spin = Still(), pin = Still(), armLayer = Still(), glow = CAGradientLayer(), weather = Still()
+    private let stage = Still(), plates = Still(), sleeve = Still(), plane = Still(), spin = Still(), pin = Still(), armLayer = Still(), glow = CAGradientLayer(), weather = Still(), air = Air()
     private let ring = CAShapeLayer(), pill = Still(), dusk = Still(), hours = Still(), wall = Wall(), sign = Still()
     private var shelf: [Still] = []
     let top = TopView(frame: .zero)
@@ -113,7 +113,7 @@ final class SceneView: NSView {
         super.init(frame: frame)
         wantsLayer = true; layer?.backgroundColor = hex(0x0b0f10); layer?.masksToBounds = true
         layer?.insertSublayer(stage, at: 0)
-        for l in [plates, wall, sleeve, plane, pin, armLayer, glow, weather, ring, sign, pill, dusk] as [CALayer] { stage.addSublayer(l) }
+        for l in [plates, wall, sleeve, plane, pin, armLayer, glow, weather, air, ring, sign, pill, dusk] as [CALayer] { stage.addSublayer(l) }
         plane.addSublayer(spin); spin.minificationFilter = .trilinear; plane.minificationFilter = .trilinear
         glow.type = .radial; glow.startPoint = CGPoint(x: 0.5, y: 0.5); glow.endPoint = CGPoint(x: 1, y: 1)
         dusk.backgroundColor = rgba(6, 5, 6, 0.86); top.dusk.backgroundColor = dusk.backgroundColor; dusk.opacity = 0; dusk.isHidden = true; dusk.addSublayer(hours)
@@ -223,10 +223,10 @@ final class SceneView: NSView {
         let scale = window?.backingScaleFactor ?? 2, c = bounds.height > bounds.width ? Camera.alta : .larga
         let (k, o) = fit(bounds.size, c)
         let crop = CGRect(x: o.x * scale, y: o.y * scale, width: c.W * k * scale, height: c.H * k * scale)
-        guard let p = Plate(c, look.photo, wash, w: Int((bounds.width * scale).rounded()), h: Int((bounds.height * scale).rounded()), crop: crop) else { return }
+        guard let p = Plate(c, look.photo, wash, taste.decor, w: Int((bounds.width * scale).rounded()), h: Int((bounds.height * scale).rounded()), crop: crop) else { return }
         let turned = c.name != cam.name || painter == nil
         cam = c; plate = p; baked = bounds.size; bakedScale = scale; bakedScene = scene
-        let paint = Painter(cam: c, plate: p, k: k, origin: o, scale: scale, scene: look.photo); painter = paint
+        let paint = Painter(cam: c, plate: p, k: k, origin: o, scale: scale, scene: look.photo, bright: taste.decor.bright); painter = paint
         stage.setAffineTransform(.identity); stage.anchorPoint = .zero; stage.position = .zero; stage.bounds = bounds
         plates.frame = bounds; dusk.frame = bounds; top.plates.frame = bounds; top.dusk.frame = bounds; tone += 1; shine()
 
@@ -241,7 +241,7 @@ final class SceneView: NSView {
         if let (i, box) = paint.spindle() { pin.contents = i; pin.frame = paint.frame(box) }
         glow.actions = ["bounds": NSNull(), "position": NSNull()]
         glow.bounds = CGRect(x: 0, y: 0, width: 1500 * k, height: 1500 * k); glow.position = CGPoint(x: c.lamp.x * k + o.x, y: c.lamp.y * k + o.y)
-        glow.isHidden = look.photo == "manha"
+        glow.isHidden = look.room.day
         while shelf.count > c.shelf.count { shelf.removeLast().removeFromSuperlayer() }
         while shelf.count < c.shelf.count { let l = Still(); stage.insertSublayer(l, below: sleeve); shelf.append(l) }
         if shelfArt.count != shelf.count { shelfArt = Array(repeating: "", count: shelf.count); shelfItem = Array(repeating: nil, count: shelf.count) }
@@ -261,7 +261,7 @@ final class SceneView: NSView {
 
     // MARK: Cor do álbum
 
-    private var album: Palette?, albumArt = "", tone = 0
+    private var album: Palette?, albumArt = "", tone = 0, painting = false, again = false
     private var wash: Palette? { (scene == "capa" ? album : look.palette)?.scaled(taste.tint) }
     /// Lê as cores da capa atual; sem capa, fica com as últimas.
     private func readAlbum() {
@@ -273,26 +273,33 @@ final class SceneView: NSView {
         }
     }
     /// Só a foto muda: é pintada fora da linha principal, para o braço não engasgar.
-    private func recolor() {
+    /// `relit`: a luz também mudou, então capas, selo e braço são refeitos. Enquanto um controle desliza, uma pintura espera a outra.
+    private func recolor(relit: Bool = false) {
         guard let p = painter else { return }
+        if relit { if painting { again = true; return }; painting = true }
         tone += 1
-        let mine = tone, c = cam, name = look.photo, w = wash, W = p.plate.w, H = p.plate.h
+        let mine = tone, c = cam, name = look.photo, w = wash, d = taste.decor, W = p.plate.w, H = p.plate.h
         let crop = CGRect(x: p.origin.x * p.scale, y: p.origin.y * p.scale, width: c.W * p.px, height: c.H * p.px)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let new = Plate(c, name, w, w: W, h: H, crop: crop)
+            let new = Plate(c, name, w, d, w: W, h: H, crop: crop)
             DispatchQueue.main.async {
-                guard let self, let new, mine == self.tone else { return }
-                let paint = Painter(cam: c, plate: new, k: p.k, origin: p.origin, scale: p.scale, scene: name)
-                self.plate = new; self.painter = paint; self.lay(new, self.visible); self.shine()
+                guard let self else { return }
+                if relit { self.painting = false }
+                guard let new, mine == self.tone else { if self.again { self.again = false; self.recolor(relit: true) }; return }
+                let paint = Painter(cam: c, plate: new, k: p.k, origin: p.origin, scale: p.scale, scene: name, bright: d.bright)
+                self.plate = new; self.painter = paint; self.lay(new, self.visible && !relit); self.shine(relit ? 0.2 : 1.6)
                 if let (i, _) = paint.spindle() { self.pin.contents = i }
+                if self.again { self.again = false; return self.recolor(relit: true) }
+                if relit { self.paintSleeve(false); self.paintDisc(false); for i in self.shelf.indices { self.paintShelf(i, false) } }
             }
         }
     }
     /// Abajur e botões ligados acompanham a cor.
-    private func shine() {
-        let c = wash?.light ?? NSColor(srgbRed: 1, green: 0.63, blue: 0.27, alpha: 1)
-        CATransaction.begin(); CATransaction.setAnimationDuration(1.6)
-        glow.colors = [c.withAlphaComponent(0.17).cgColor, c.withAlphaComponent(0.06).cgColor, c.withAlphaComponent(0).cgColor]
+    private func shine(_ time: Double = 1.6) {
+        let d = taste.decor, base = wash?.light ?? NSColor(srgbRed: 1, green: 0.63, blue: 0.27, alpha: 1), far = d.warm < 0 ? NSColor(srgbRed: 0.86, green: 0.92, blue: 1, alpha: 1) : NSColor(srgbRed: 1, green: 0.48, blue: 0.14, alpha: 1)
+        let c = base.blended(withFraction: CGFloat(abs(d.warm)) / 100 * 0.7, of: far) ?? base, power = 1 + CGFloat(d.bright) / 100 * (d.bright < 0 ? 0.9 : 0.7)
+        CATransaction.begin(); CATransaction.setAnimationDuration(time)
+        glow.colors = [c.withAlphaComponent(0.17 * power).cgColor, c.withAlphaComponent(0.06 * power).cgColor, c.withAlphaComponent(0).cgColor]
         CATransaction.commit()
         dressWall()
         bar.accent = wash.map { $0.light.blended(withFraction: 0.25, of: .white) ?? $0.light } ?? Bar.amber
@@ -308,7 +315,7 @@ final class SceneView: NSView {
 
     private func dressWall() {
         guard let p = painter else { return }
-        let w = cam.wall, day = look.photo == "manha"
+        let w = cam.wall, day = look.room.day || look.room.pane
         wall.frame = CGRect(x: w.minX * p.k + p.origin.x, y: w.minY * p.k + p.origin.y, width: w.width * p.k, height: w.height * p.k)
         let lamp = wash?.light ?? NSColor(srgbRed: 1, green: 0.66, blue: 0.34, alpha: 1), warm = lamp.blended(withFraction: 0.78, of: .white) ?? .white
         wall.dress(ink: warm.withAlphaComponent(0.94).cgColor, halo: day ? rgba(20, 30, 26, 0.6) : lamp.withAlphaComponent(0.55).cgColor, size: max(13, (cam.tall ? 50 : 46) * p.k), scale: p.scale)
@@ -329,6 +336,8 @@ final class SceneView: NSView {
             } else { wall.set(v); sing() }
         }
     }
+    /// Só para o modo de teste: um verso parado na parede.
+    func recite(_ lines: [String]) { wall.set(lines.map { Verse(at: 0, text: $0) }); wall.show(lines.count / 2, animated: false) }
     /// Mostra o verso deste instante e dorme até o próximo.
     private func sing() {
         cue?.invalidate(); cue = nil
@@ -346,7 +355,8 @@ final class SceneView: NSView {
         didSet {
             guard taste != oldValue else { return }
             crackle.gain = Float(taste.crackle) / 100 * 0.32
-            if taste.tint != oldValue.tint, wash != nil { recolor() }
+            if taste.decor.paint != oldValue.decor.paint { recolor(relit: true) } else if taste.tint != oldValue.tint, wash != nil { recolor() }
+            if taste.decor.air != oldValue.decor.air { wind() }
             if taste.title != oldValue.title { let was = card; setCard(); if card != was { paintSleeve(true) } }
             dusk.backgroundColor = rgba(6, 5, 6, CGFloat(taste.dark) / 100); top.dusk.backgroundColor = dusk.backgroundColor
         }
@@ -388,7 +398,7 @@ final class SceneView: NSView {
         closePanel(); closeLibrary(); dozing = true; showTag(false); hover(nil); hush(true); dusk.isHidden = false; fade(dusk, 1, 4); showHour()
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.2) { [weak self] in // nada se mexe por baixo
             guard let self, dozing else { return }
-            weather.removeAllAnimations(); top.weather.removeAllAnimations(); glow.removeAnimation(forKey: "breathe")
+            weather.removeAllAnimations(); top.weather.removeAllAnimations(); air.calm(); top.air.calm(); glow.removeAnimation(forKey: "breathe")
         }
     }
     /// Pedido pelo menu, mesmo tocando. O mouse ainda está em movimento, então ele só acorda depois de um instante.
@@ -868,22 +878,32 @@ final class SceneView: NSView {
 
     private func breathe() {
         glow.removeAnimation(forKey: "breathe"); glow.opacity = 0.8
-        guard look.photo != "manha", !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        guard !look.room.day, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let a = CAKeyframeAnimation(keyPath: "opacity"); a.values = [0.55, 1, 0.8, 0.55]; a.keyTimes = [0, 0.38, 0.62, 1]; a.duration = 7; a.repeatCount = .infinity
         a.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 3); a.isRemovedOnCompletion = false
         a.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 20)
         glow.add(a, forKey: "breathe")
     }
-    private var blowing = ""
+    private var blowing = "", pane: (IOSurface, String)?
+    private var sky: String { taste.decor.air == "auto" ? look.room.air : taste.decor.air }
     /// A imagem só é aberta na cena dela.
     private func wind() {
-        blow()
+        blow(); fall()
         let t = top.weather; t.removeAllAnimations()
         t.isHidden = weather.isHidden; t.contents = weather.contents; t.opacity = weather.opacity; t.anchorPoint = weather.anchorPoint; t.bounds = weather.bounds; t.position = weather.position
         for k in weather.animationKeys() ?? [] { if let a = weather.animation(forKey: k) { t.add(a, forKey: k) } }
     }
+    /// Neve, poeira e chuva que cai. Na foto com janela elas ficam do lado de fora, atrás da letra e das capas.
+    private func fall() {
+        guard let p = painter else { return }
+        let r = look.room, kind = sky == "chuva" && !r.pane ? "" : sky, id = cam.name + r.mask, t0 = CACurrentMediaTime(), out = r.pane && kind != "poeira"
+        if !out || kind == "nada" { pane = nil } else if pane?.1 != id { pane = Air.glass(cam, r.mask).map { ($0, id) } }
+        stage.insertSublayer(air, above: out ? plates : weather)
+        air.set(kind, bounds.size, k: p.k, glass: pane.map { ($0.0, CGRect(x: p.origin.x, y: p.origin.y, width: cam.W * p.k, height: cam.H * p.k)) }, since: t0)
+        top.air.set(out ? "" : kind, bounds.size, k: p.k, glass: nil, since: t0)
+    }
     private func blow() {
-        let file = ["manha": "folhas", "chuva": "chuva"][look.photo]
+        let file = sky == "folhas" || sky == "chuva" && !look.room.pane ? sky : nil
         weather.removeAllAnimations()
         guard let file else { weather.isHidden = true; weather.contents = nil; blowing = ""; return }
         if blowing != file { weather.contents = photo(file).flatMap { decode($0, max: file == "folhas" ? 640 : 1024) }.flatMap { i in sheet(i.width, i.height) { $0.put(i, CGRect(x: 0, y: 0, width: i.width, height: i.height)) } }; blowing = file }

@@ -27,7 +27,7 @@ enum Tongue {
         "Curtir": "Like", "Tirar dos curtidos": "Remove from Liked Songs", "Letra": "Lyrics", "Esconder a letra": "Hide lyrics", "Temas": "Themes", "Onde tocar": "Where to play", "Tocando em %@": "Playing on %@", "Mover para outro monitor": "Move to another display",
         "Fixar o player": "Pin the player", "Soltar o player": "Unpin the player", "Ajustes": "Settings", "Buscar": "Search", "Fila e playlists": "Queue and playlists", "DJ: mudar a vibe": "DJ: change the vibe", "Mudo": "Mute", "Ligar o som": "Unmute", "Nenhum aparelho por perto": "No devices nearby",
         // temas
-        "Automático": "Automatic", "Do álbum": "Album", "Manhã": "Morning", "Noite": "Night", "Chuva": "Rain", "Entardecer": "Sunset", "Neon": "Neon", "Floresta": "Forest",
+        "Automático": "Automatic", "Do álbum": "Album", "Manhã": "Morning", "Noite": "Night", "Chuva": "Rain", "Entardecer": "Sunset", "Neon": "Neon", "Floresta": "Forest", "Hora dourada": "Golden hour", "Neve": "Snow", "Cidade": "City",
         "Manhã de dia, noite depois das 17h": "Morning by day, night after 5 PM", "A sala pega as cores do disco que está tocando": "The room takes the colors of the record that's playing",
         // sala
         "Abrir a biblioteca e a busca": "Open library and search", "Sem letra pra essa música": "No lyrics for this song", "Abrindo o %@…": "Opening %@…", "Falta uma permissão": "Permission needed",
@@ -47,6 +47,9 @@ enum Tongue {
         "Música": "Music", "Conta do Spotify": "Spotify account", "Conectada: fila e busca": "Connected: queue and search", "Pra ver a fila e buscar": "To see the queue and search", "Sala": "Room", "Força da cor": "Color strength", "Nome na capa": "Name on the cover", "Música, artista e álbum": "Song, artist and album",
         "Por cima da barra do Mac": "Cover the menu bar", "Em tela cheia, a sala vai até o topo": "In full screen, the room reaches the top", "Player sempre visível": "Always show the player", "Letra e som": "Lyrics and sound", "Clique num verso pra pular até ele": "Click a line to jump to it", "Volume do chiado": "Crackle volume",
         "Descanso": "Screen saver", "Relógio com a música parada": "Clock when music is paused", "Nunca": "Never", "1 hora": "1 hour", "Escurecer a sala": "Dim the room", "Abertura": "Welcome screen", "Ver de novo": "Show again", "Idioma": "Language",
+        // detalhes da sala
+        "Detalhes da sala": "Room details", "Luz do abajur": "Lamp brightness", "Tom do abajur": "Lamp warmth", "Da foto": "As is", "Mais fraca": "Dimmer", "Mais forte": "Brighter", "Mais frio": "Cooler", "Mais quente": "Warmer", "Voltar ao padrão": "Back to default", "Em todos os temas": "In every theme", "Do tema": "By theme",
+        "Toca-discos": "Turntable", "Vinho": "Burgundy", "Verde": "Green", "Azul": "Blue", "Preto": "Black", "Madeira": "Wood", "Carvalho": "Oak", "Freixo": "Ash", "Nogueira": "Walnut", "Ébano": "Ebony", "Clima": "Weather", "Nada": "None", "Poeira": "Dust",
         // abertura
         "Começar": "Get started", "Onde você ouve música?": "Where do you listen to music?", "Não instalado": "Not installed", "Aberto agora": "Open now", "Instalado": "Installed", "Detectar sozinho": "Detect automatically", "Dá pra trocar depois nos Ajustes.": "You can change this later in Settings.",
         "PASSO %@ DE 3": "STEP %@ OF 3", "Falta só entrar": "Just log in", "Crie seu app no Spotify": "Create your Spotify app", "Cole este endereço": "Paste this address", "Cole o Client ID": "Paste the Client ID",

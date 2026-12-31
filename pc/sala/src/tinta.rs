@@ -104,7 +104,7 @@ fn hsv(h: f32, s: f32, v: f32) -> Rgb {
     let f = |n: f32| { let k = (n + h * 6.) % 6.; v - v * s * k.min(4. - k).clamp(0., 1.) };
     [f(5.), f(3.), f(1.)]
 }
-fn lum(c: Rgb) -> f32 { 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] }
+pub fn lum(c: Rgb) -> f32 { 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2] }
 /// Modo "cor": matiz e saturação de `s`, luz de `b`.
 fn tint(b: Rgb, s: Rgb) -> Rgb {
     let d = lum(b) - lum(s); let c = s.map(|v| v + d); let (l, n, x) = (lum(c), c[0].min(c[1]).min(c[2]), c[0].max(c[1]).max(c[2]));

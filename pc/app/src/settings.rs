@@ -23,6 +23,8 @@ pub struct MonitorEntry {
 pub enum SettingsAction {
     Close,
     SelectTheme(&'static str),
+    /// Detalhes da sala; `true` quando é para guardar (o controle deslizante já foi solto).
+    SetDecor(sala::Decor, bool),
     SelectSource(Option<String>),
     SetLyrics(bool),
     SetRestMinutes(u32),
@@ -56,6 +58,7 @@ impl Default for SettingsState {
 
 pub struct SettingsView<'a> {
     pub theme_id: &'a str,
+    pub decor: sala::Decor,
     pub chosen_source: Option<&'a str>,
     pub sources: &'a [Source],
     pub show_lyrics: bool,
@@ -202,6 +205,8 @@ pub fn show(
                                 }
                             }
                         });
+
+                        section_card(ui, "DETALHES DA SALA", |ui| details(ui, view.decor, actions));
 
                         // 2. App de música
                         section_card(ui, "APP DE MÚSICA", |ui| {
@@ -509,6 +514,108 @@ fn section_card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
                 body(ui);
             });
     });
+}
+
+/// Abajur, toca-discos, madeira e clima: valem em todos os temas, e a sala muda na hora.
+fn details(ui: &mut Ui, now: sala::Decor, actions: &mut Vec<SettingsAction>) {
+    let mut d = now;
+    let mut keep = false;
+    for (id, title, less, more, value) in [
+        ("luz", "Luz do abajur", "Mais fraca", "Mais forte", &mut d.bright),
+        ("tom", "Tom do abajur", "Mais frio", "Mais quente", &mut d.warm),
+    ] {
+        ui.horizontal(|ui| {
+            name(ui, title);
+            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                let said = match *value {
+                    0 => tr("Da foto").to_string(),
+                    n => format!("{} {}%", tr(if n < 0 { less } else { more }), n.abs()),
+                };
+                note(ui, &said);
+            });
+        });
+        let (f, changed, released) = theme::spotify_slider(
+            ui,
+            Id::unique(("decor", id)),
+            ui.available_width(),
+            18.0,
+            (*value + 100) as f32 / 200.0,
+            true,
+        );
+        if changed {
+            // o meio segura o controle: é a foto como ela é
+            let n = (f * 200.0).round() as i32 - 100;
+            *value = if n.abs() < 7 { 0 } else { n };
+        }
+        keep |= released;
+    }
+    hairline(ui);
+    for (title, all, value) in [
+        ("Toca-discos", &sala::DECKS, &mut d.deck),
+        ("Madeira", &sala::WOODS, &mut d.wood),
+    ] {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                name(ui, title);
+                note(ui, tr(all.iter().find(|f| f.id == *value).unwrap_or(&all[0]).title));
+            });
+            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                for f in all.iter().rev() {
+                    let (r, resp) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::click());
+                    let p = ui.painter();
+                    p.circle(r.center(), 10.0, icons::hex(f.swatch), Stroke::new(1.0, theme::TEXT_MUTED));
+                    if f.id == *value {
+                        p.circle_stroke(r.center(), 13.5, Stroke::new(2.0, theme::TEXT_PRIMARY));
+                    }
+                    if resp.on_hover_text(tr(f.title)).on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                        *value = f.id;
+                        keep = true;
+                    }
+                }
+            });
+        });
+    }
+    hairline(ui);
+    name(ui, "Clima");
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        for (id, title) in sala::AIRS {
+            let style = if d.air == id {
+                theme::PillStyle::ActiveWhite
+            } else {
+                theme::PillStyle::Secondary
+            };
+            if theme::pill_button(ui, title, None, style, 28.0).clicked() {
+                d.air = id;
+                keep = true;
+            }
+        }
+    });
+    if now != sala::Decor::default() {
+        hairline(ui);
+        ui.horizontal(|ui| {
+            note(ui, tr("Em todos os temas"));
+            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                if theme::pill_button(ui, "Voltar ao padrão", None, theme::PillStyle::Ghost, 28.0).clicked() {
+                    d = sala::Decor::default();
+                    keep = true;
+                }
+            });
+        });
+    }
+    if d != now || keep {
+        actions.push(SettingsAction::SetDecor(d, keep));
+    }
+}
+
+fn name(ui: &mut Ui, title: &str) {
+    ui.label(egui::RichText::new(tr(title)).font(fonts::semibold(13.5)).color(theme::TEXT_PRIMARY));
+}
+
+fn note(ui: &mut Ui, text: &str) {
+    ui.label(egui::RichText::new(text).font(fonts::regular(11.5)).color(theme::TEXT_SECONDARY));
 }
 
 fn toggle_row(ui: &mut Ui, title: &str, subtitle: Option<&str>, value: &mut bool) -> bool {

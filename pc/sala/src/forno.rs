@@ -1,32 +1,9 @@
 //! Assa as peças da cena (foto, capas, disco, pino) no tamanho exato da tela, numa thread só dela.
 //! A janela deixa um pedido na mesa; só o último vale, e só o que mudou é refeito.
-use crate::{camera::Camera, tinta::*};
+use crate::{ar, camera::Camera, cenas::{Air, Brush, Decor, Photo}, tinta::*};
 use base::Pixels;
 use egui::{Color32, ColorImage, Pos2, Rect, pos2, vec2};
 use std::sync::{Arc, Condvar, Mutex, atomic::{AtomicU64, Ordering::SeqCst}, mpsc::Sender};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Photo { Manha, Noite, Chuva }
-impl Photo {
-    fn bytes(self, tall: bool) -> &'static [u8] {
-        macro_rules! img { ($n:literal) => { include_bytes!(concat!("../../../nativo/img/", $n, ".webp")) } }
-        match (self, tall) {
-            (Self::Manha, false) => img!("larga-manha"), (Self::Noite, false) => img!("larga-noite"), (Self::Chuva, false) => img!("larga-chuva"),
-            (Self::Manha, true) => img!("alta-manha"), (Self::Noite, true) => img!("alta-noite"), (Self::Chuva, true) => img!("alta-chuva"),
-        }
-    }
-    /// Folhas ao vento ou chuva no vidro.
-    fn weather(self) -> Option<(&'static [u8], usize)> {
-        match self {
-            Self::Manha => Some((include_bytes!("../../../nativo/img/folhas.webp"), 640)),
-            Self::Chuva => Some((include_bytes!("../../../nativo/img/chuva.webp"), 1024)),
-            Self::Noite => None,
-        }
-    }
-    fn dim(self) -> (Rgb, f32) { match self { Self::Noite => (rgb(30, 14, 4), 0.36), Self::Chuva => (rgb(8, 16, 24), 0.34), Self::Manha => ([0.; 3], 0.05) } }
-    /// Luz da cena sobre o metal do braço.
-    pub fn metal(self) -> (Rgb, f32) { match self { Self::Noite => (rgb(34, 17, 6), 0.34), Self::Chuva => (rgb(8, 16, 24), 0.34), Self::Manha => ([0.; 3], 0.) } }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tint { None, Fixed(Palette), Album }
@@ -51,18 +28,21 @@ impl Geo {
 }
 
 #[derive(Clone)]
-pub struct Want { pub geo: Geo, pub photo: Photo, pub tint: Tint, pub cover: Option<Pixels>, pub card: Card, pub shelf: Vec<Slot> }
+pub struct Want { pub geo: Geo, pub photo: Photo, pub tint: Tint, pub decor: Decor, pub cover: Option<Pixels>, pub card: Card, pub shelf: Vec<Slot> }
 pub fn same_art(a: &Option<Pixels>, b: &Option<Pixels>) -> bool { match (a, b) { (None, None) => true, (Some(a), Some(b)) => Arc::ptr_eq(a, b), _ => false } }
 fn same_slot(a: &Slot, b: &Slot) -> bool { match (a, b) { (None, None) => true, (Some(a), Some(b)) => same_art(a, b), _ => false } }
 impl Want {
     fn room(&self, o: &Self) -> bool { self.geo.same(&o.geo) && self.photo == o.photo }
     fn sleeve(&self, o: &Self) -> bool { same_art(&self.cover, &o.cover) && self.card == o.card }
-    pub fn same(&self, o: &Self) -> bool { self.room(o) && self.tint == o.tint && self.sleeve(o) && self.shelf.len() == o.shelf.len() && self.shelf.iter().zip(&o.shelf).all(|(a, b)| same_slot(a, b)) }
+    pub fn same(&self, o: &Self) -> bool { self.room(o) && self.tint == o.tint && self.decor == o.decor && self.sleeve(o) && self.shelf.len() == o.shelf.len() && self.shelf.iter().zip(&o.shelf).all(|(a, b)| same_slot(a, b)) }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Id { /// A foto inteira, pequena: tapa a beirada enquanto a janela muda de tamanho.
-    Back, Plate, Sleeve, Disc, Pin, Weather, Shelf(usize) }
+    Back, Plate, /// O que está na frente do vidro, por cima da neve e da chuva.
+    Front, Sleeve, Disc, Pin, /// Folhas ou gotas: uma folha só.
+    Weather, /// Azulejo de neve, chuva ou poeira.
+    Air, Shelf(usize) }
 /// Peça pronta: ladrilhos e onde cada um fica, em pixels da foto. Sem ladrilhos: some.
 pub struct Piece { pub id: Id, pub tiles: Vec<(Rect, ColorImage)> }
 pub struct Batch {
@@ -70,7 +50,9 @@ pub struct Batch {
     pub card: Card,
     /// Cena nova: câmera e foto. Tudo troca junto.
     pub scene: Option<(&'static Camera, Photo)>,
-    /// Mudou só o tamanho: entra sem transição.
+    /// O que cai do céu agora.
+    pub sky: Air,
+    /// Mudou só o tamanho ou um detalhe da sala: entra sem transição.
     pub cut: bool,
     /// Veio foto nova: cor da luz do banho.
     pub light: Option<Option<Rgb>>,
@@ -107,26 +89,30 @@ pub fn work(desk: Arc<Desk>, out: Sender<Batch>, wake: impl Fn()) {
         let new_cover = old.is_none_or(|h| !same_art(&h.cover, &want.cover));
         if new_cover && let Some(c) = &want.cover { album = Some(Palette::of(c)) }
         let wash = match want.tint { Tint::None => None, Tint::Fixed(p) => Some(p), Tint::Album => album };
-        let mut batch = Batch { pieces: vec![], card: want.card.clone(), scene: None, cut: false, light: None };
+        let mut batch = Batch { pieces: vec![], card: want.card.clone(), scene: None, sky: want.decor.sky(want.photo), cut: false, light: None };
+        // tinta, madeira e luz mudam a foto, e as capas herdam a luz dela
+        let redo = !fresh && old.is_some_and(|h| h.decor.paint() != want.decor.paint() || h.decor.outside(h.photo) != want.decor.outside(want.photo));
+        if redo { let Some(l) = plate(&want, wash, &mut batch) else { continue }; light = Some(l); batch.cut = true; washed = wash }
+        let dirty = fresh || redo;
         if fresh {
             batch.scene = Some((g.cam, want.photo)); batch.cut = old.is_none_or(|h| h.photo == want.photo);
             let Some(l) = plate(&want, wash, &mut batch) else { continue };
             if desk.turn.load(SeqCst) != turn && old.is_some() && desk.order.lock().unwrap().0.as_ref().is_some_and(|n| !n.room(&want)) { continue } // já pediram outro tamanho
             light = Some(l);
-            if old.is_none_or(|h| h.photo != want.photo) { batch.pieces.push(weather(want.photo)) }
         }
+        if old.is_none_or(|h| h.decor.sky(h.photo) != batch.sky) { batch.pieces.push(weather(batch.sky)); batch.pieces.push(Piece { id: Id::Air, tiles: ar::tile(batch.sky).map(|i| (Rect::ZERO, i)).into_iter().collect() }) }
         let Some(lit) = &mut light else { continue };
-        if fresh || old.is_none_or(|h| !h.sleeve(&want)) { batch.pieces.push(cover(Id::Sleeve, &g, &g.cam.sleeve, &want.cover, &lit.sleeve, !want.card.title.is_empty())) }
-        if fresh || new_cover { batch.pieces.push(disc(&g, &want.cover, want.photo)) }
+        if dirty || old.is_none_or(|h| !h.sleeve(&want)) { batch.pieces.push(cover(Id::Sleeve, &g, &g.cam.sleeve, &want.cover, &lit.sleeve, !want.card.title.is_empty())) }
+        if dirty || new_cover { batch.pieces.push(disc(&g, &want.cover, want.photo, want.decor.bright)) }
         for (i, q) in g.cam.shelf.iter().enumerate() {
             let slot = want.shelf.get(i).unwrap_or(&None);
-            if !fresh && old.is_some_and(|h| same_slot(h.shelf.get(i).unwrap_or(&None), slot)) { continue }
+            if !dirty && old.is_some_and(|h| same_slot(h.shelf.get(i).unwrap_or(&None), slot)) { continue }
             batch.pieces.push(match slot { Some(art) => cover(Id::Shelf(i), &g, q, art, &lit.shelf[i], false), None => Piece { id: Id::Shelf(i), tiles: vec![] } });
         }
         if fresh { for i in g.cam.shelf.len()..4 { batch.pieces.push(Piece { id: Id::Shelf(i), tiles: vec![] }) } }
         if !batch.pieces.is_empty() { if out.send(batch).is_err() { return } wake(); }
         if !fresh && wash != washed { // só a cor mudou: as capas já foram na frente
-            let mut b = Batch { pieces: vec![], card: want.card.clone(), scene: None, cut: false, light: None };
+            let mut b = Batch { pieces: vec![], card: want.card.clone(), scene: None, sky: want.decor.sky(want.photo), cut: false, light: None };
             if let Some(l) = plate(&want, wash, &mut b) { *lit = l; if out.send(b).is_err() { return } wake(); }
         }
         washed = wash; have = Some(want);
@@ -140,17 +126,19 @@ fn integral(r: Rect) -> Rect { Rect::from_min_max(r.min.floor(), r.max.ceil()) }
 
 /// A foto no tamanho da tela, com o banho de cor do tema.
 fn plate(want: &Want, wash: Option<Palette>, out: &mut Batch) -> Option<Light> {
-    let g = &want.geo; let img = open(want.photo.bytes(g.cam.tall))?.into_rgb8();
+    let g = &want.geo; let (photo, mask) = if g.cam.tall { want.photo.room().tall } else { want.photo.room().wide }; let img = open(photo)?.into_rgb8();
     let raw = Raw { px: &img, w: img.width() as usize, h: img.height() as usize, ch: 3 };
     let mut px = resample(&raw, g.photo(whole(g.w, g.h)), g.w, g.h);
     let (bw, bh) = (raw.w / 4, raw.h / 4); let mut back = resample(&raw, whole(raw.w, raw.h), bw, bh);
     drop(img);
+    let small = Geo { cam: g.cam, k: 0.25, o: egui::Vec2::ZERO, w: bw, h: bh }; let outside = want.decor.outside(want.photo);
+    let mask = if outside || !want.decor.plain() { Some(open(mask)?.into_rgb8()) } else { None };
     if let Some(p) = wash {
-        let small = Geo { cam: g.cam, k: 0.25, o: egui::Vec2::ZERO, w: bw, h: bh };
         // o papel das capas fica de fora: capa não muda de cor
         let far = g.w.max(g.h) as f32 * 0.95 / g.k; // o mesmo alcance da luz nas duas
         for (geo, px) in [(g, &mut px), (&small, &mut back)] { bathe(geo, px, &p, far * geo.k) }
     }
+    if let Some(m) = mask.as_ref().filter(|_| !want.decor.plain()) { let b = Brush::new(want.decor); dress(g, &mut px, m, &b); dress(&small, &mut back, m, &b) }
     let bit = |r: Rect| { let r = integral(r); let (x, y, w, h) = (r.left() as i32, r.top() as i32, r.width() as usize, r.height() as usize);
         let at = |v: i32, n: usize| v.clamp(0, n as i32 - 1) as usize;
         Bit { x, y, w, h, px: (0..w * h).map(|i| px[at(y + (i / w) as i32, g.h) * g.w + at(x + (i % w) as i32, g.w)]).collect() } };
@@ -164,7 +152,9 @@ fn plate(want: &Want, wash: Option<Palette>, out: &mut Batch) -> Option<Light> {
         let (y, h) = ((i * band) as f32, c.len() / g.w);
         (g.photo(Rect::from_min_size(pos2(0., y), vec2(g.w as f32, h as f32))), ColorImage::new([g.w, h], c.to_vec()))
     }).collect();
-    out.pieces.push(Piece { id: Id::Plate, tiles }); out.pieces.push(spindle(g, &light.pin));
+    out.pieces.push(Piece { id: Id::Plate, tiles });
+    out.pieces.push(Piece { id: Id::Front, tiles: mask.filter(|_| outside).map_or(vec![], |m| front(g, &px, &m)) });
+    out.pieces.push(spindle(g, &light.pin));
     out.light = Some(wash.map(|p| p.light));
     Some(light)
 }
@@ -188,8 +178,38 @@ fn bathe(g: &Geo, px: &mut [Color32], p: &Palette, far: f32) {
     }
 }
 
-fn weather(p: Photo) -> Piece {
-    let tiles = p.weather().and_then(|(b, max)| Some((open(b)?.into_rgba8(), max))).map(|(mut i, max)| {
+/// A máscara (metade do tamanho da foto) num ponto da foto, com passagem suave.
+fn mark(m: &image::RgbImage, cam: &Camera, at: Pos2) -> Rgb {
+    let (w, h) = (m.width() as usize, m.height() as usize); let x = (at.x * w as f32 / cam.size.x - 0.5).clamp(0., w as f32 - 1.001); let y = (at.y * h as f32 / cam.size.y - 0.5).clamp(0., h as f32 - 1.001);
+    let (i, j, fx, fy) = (x as usize, y as usize, x.fract(), y.fract()); let (a, b) = (&m.as_raw()[(j * w + i) * 3..][..6], &m.as_raw()[((j + 1) * w + i) * 3..][..6]);
+    std::array::from_fn(|c| { let (t, u) = (a[c] as f32 + (a[c + 3] as f32 - a[c] as f32) * fx, b[c] as f32 + (b[c + 3] as f32 - b[c] as f32) * fx); (t + (u - t) * fy) / 255. })
+}
+/// Troca a tinta do toca-discos, a madeira e a luz do abajur, ponto a ponto, em quatro faixas ao mesmo tempo.
+fn dress(g: &Geo, px: &mut [Color32], m: &image::RgbImage, b: &Brush) {
+    let rows = g.h.div_ceil(4).max(1);
+    std::thread::scope(|s| for (n, part) in px.chunks_mut(rows * g.w).enumerate() { s.spawn(move || for (i, c) in part.iter_mut().enumerate() {
+        let at = ((pos2((i % g.w) as f32 + 0.5, (n * rows + i / g.w) as f32 + 0.5) - g.o).to_vec2() / g.k).to_pos2(); let k = mark(m, g.cam, at);
+        if !b.lit() && k[0] <= 0. && k[1] <= 0. { continue }
+        let [r, gr, bl, _] = unpack(*c); let c2 = b.dab([r, gr, bl], k, (at - g.cam.lamp).length_sq()); *c = Color32::from_rgb(byte(c2[0].clamp(0., 1.)), byte(c2[1].clamp(0., 1.)), byte(c2[2].clamp(0., 1.)));
+    }); });
+}
+/// A foto de novo, só na altura da janela, com o vidro transparente.
+fn front(g: &Geo, px: &[Color32], m: &image::RgbImage) -> Vec<(Rect, ColorImage)> {
+    let glass = |y: u32| (0..m.width()).any(|x| m.get_pixel(x, y)[2] > 0); let z = g.cam.size.y / m.height() as f32;
+    let (Some(top), Some(low)) = ((0..m.height()).find(|&y| glass(y)), (0..m.height()).rev().find(|&y| glass(y))) else { return vec![] };
+    let line = |y: f32| (y * z * g.k + g.o.y).clamp(0., g.h as f32) as usize; let (y0, y1) = (line(top as f32 - 1.), line(low as f32 + 2.));
+    let band = (1 << 19) / g.w.max(1) + 1;
+    (y0..y1).step_by(band).map(|y| {
+        let h = band.min(y1 - y);
+        let part = (0..g.w * h).map(|i| { let (x, y) = (i % g.w, y + i / g.w); let at = ((pos2(x as f32 + 0.5, y as f32 + 0.5) - g.o).to_vec2() / g.k).to_pos2(); pack(times(unpack(px[y * g.w + x]), 1. - mark(m, g.cam, at)[2])) }).collect();
+        (g.photo(Rect::from_min_size(pos2(0., y as f32), vec2(g.w as f32, h as f32))), ColorImage::new([g.w, h], part))
+    }).collect()
+}
+
+/// Folhas ao vento ou gotas no vidro.
+fn weather(a: Air) -> Piece {
+    let file: Option<(&[u8], usize)> = match a { Air::Folhas => Some((include_bytes!("../../../nativo/img/folhas.webp"), 640)), Air::Gotas => Some((include_bytes!("../../../nativo/img/chuva.webp"), 1024)), _ => None };
+    let tiles = file.and_then(|(b, max)| Some((open(b)?.into_rgba8(), max))).map(|(mut i, max)| {
         for p in i.pixels_mut() { let a = p[3] as u16; for c in 0..3 { p[c] = (p[c] as u16 * a / 255) as u8 } }
         let (w, h) = (i.width() as usize, i.height() as usize);
         let px = resample(&Raw { px: &i, w, h, ch: 4 }, whole(w, h), max, max);
@@ -234,8 +254,8 @@ fn cover(id: Id, g: &Geo, quad: &[Pos2; 4], art: &Option<Pixels>, light: &Bit, t
 }
 
 /// Tudo o que gira: reflexos leves do vinil e o selo com a capa, de borda esfumada.
-fn disc(g: &Geo, art: &Option<Pixels>, photo: Photo) -> Piece {
-    let n = ((2. * g.cam.a * g.k) as usize).clamp(160, 720); let nf = n as f32; let l = (nf * 0.354) as usize; let lf = l as f32; let (tone, dim) = photo.dim();
+fn disc(g: &Geo, art: &Option<Pixels>, photo: Photo, bright: i32) -> Piece {
+    let n = ((2. * g.cam.a * g.k) as usize).clamp(160, 720); let nf = n as f32; let l = (nf * 0.354) as usize; let lf = l as f32; let (tone, dim) = photo.room().shade.unwrap_or(([0.; 3], 0.05)); let dark = (-bright).max(0) as f32 / 100. * 0.3;
     let pic = art.as_ref().map(|a| square(a, l, l, whole(l, l)));
     let shine = [(0., 0.), (0.06, 0.07), (0.13, 0.), (0.4, 0.), (0.49, 0.05), (0.57, 0.), (0.76, 0.), (0.82, 0.04), (0.9, 0.), (1., 0.)];
     let ring = [(0.4, 0.), (0.46, 1.), (0.88, 1.), (0.95, 0.)]; let hub = [(0.82, 1.), (0.9, 0.55), (1., 0.)]; let from = (n - l) / 2;
@@ -249,7 +269,7 @@ fn disc(g: &Geo, art: &Option<Pixels>, photo: Photo) -> Piece {
         if ix < l && iy < l {
             let p = r / lf; let step = |at: f32| ((at - p) * lf + 0.5).clamp(0., 1.);
             let s = match &pic { Some(p) => unpack(p[iy * l + ix]), None => over(over(solid(hex(0x7c3527), step(0.5)), solid(hex(0xc9643f), step(0.3))), solid(hex(0xf0c27a), step(0.14))) };
-            c = over(c, times(over(s, solid(tone, dim)), ramp(&[(0.86, 1.), (1., 0.)], r / (lf / 2.))));
+            c = over(c, times(over(over(s, solid(tone, dim)), solid([0.; 3], dark)), ramp(&[(0.86, 1.), (1., 0.)], r / (lf / 2.))));
         }
         out.push(pack(c));
     } }

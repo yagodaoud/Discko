@@ -33,6 +33,7 @@ The app speaks English and Portuguese. It follows your system, and you can chang
 - Synced lyrics on the wall; click a line to jump to it
 - Morning, night and rain scenes, or colors taken from the album cover
 - Window, full screen or a clock when the music stops
+- Live wallpaper behind your desktop icons, on Mac and Windows
 
 **Queue and search on Spotify** are optional. They need Spotify Premium and your own free Spotify app; Discko walks you through it. There's no Discko server. Lyrics come from [LRCLIB](https://lrclib.net).
 

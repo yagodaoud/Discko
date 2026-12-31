@@ -28,6 +28,7 @@ pub enum SettingsAction {
     SetRestMinutes(u32),
     SetPinned(bool),
     SetStartFullscreen(bool),
+    EnterWall,
     SelectMonitor(usize),
     NextMonitor,
     ConnectSpotify,
@@ -271,6 +272,13 @@ pub fn show(
                                 actions.push(SettingsAction::SetStartFullscreen(full));
                             }
                             hairline(ui);
+                            if crate::parede::AVAILABLE {
+                                let mut wall = false; // com ele ligado os ajustes não aparecem
+                                if toggle_row(ui, "Papel de parede", Some("Atrás dos ícones da área de trabalho"), &mut wall) {
+                                    actions.push(SettingsAction::EnterWall);
+                                }
+                                hairline(ui);
+                            }
 
                             // Relógio de descanso
                             ui.horizontal(|ui| {

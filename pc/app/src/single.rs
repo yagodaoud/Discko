@@ -73,6 +73,20 @@ fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// Se o app aberto é papel de parede, abrir de novo é um jeito de sair dele.
+#[cfg(windows)]
+fn leave_wall() -> bool {
+    use windows::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
+    use windows::core::PCWSTR;
+    unsafe {
+        let Ok(tray) = FindWindowW(crate::parede::TRAY, PCWSTR::null()) else { return false };
+        let _ = AllowSetForegroundWindow(ASFW_ANY); // para a janela poder vir para a frente
+        let mut done = 0;
+        SendMessageTimeoutW(tray, crate::parede::COME_BACK, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut done));
+        done == 1
+    }
+}
+
 #[cfg(windows)]
 fn acquire_windows() -> Option<InstanceGuard> {
     const ERROR_ALREADY_EXISTS: u32 = 183;
@@ -81,12 +95,26 @@ fn acquire_windows() -> Option<InstanceGuard> {
 
     let name = to_wide("Local\\DisckoSingleInstanceMutex");
     unsafe {
-        let handle = CreateMutexW(std::ptr::null_mut(), 1, name.as_ptr());
+        let mut handle = CreateMutexW(std::ptr::null_mut(), 1, name.as_ptr());
         if handle.is_null() {
             return Some(InstanceGuard { handle });
         }
-        if GetLastError() == ERROR_ALREADY_EXISTS {
+        let mut taken = GetLastError() == ERROR_ALREADY_EXISTS;
+        // aberto no lugar de uma cópia que está fechando: espera ela sair
+        for _ in 0..if std::env::var_os(crate::parede::HEIR).is_some() { 50 } else { 0 } {
+            if !taken {
+                break;
+            }
             CloseHandle(handle);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            handle = CreateMutexW(std::ptr::null_mut(), 1, name.as_ptr());
+            taken = GetLastError() == ERROR_ALREADY_EXISTS;
+        }
+        if taken {
+            CloseHandle(handle);
+            if leave_wall() {
+                return None;
+            }
             let title = to_wide("Discko");
             let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
             if !hwnd.is_null() {

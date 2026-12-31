@@ -54,7 +54,7 @@ impl eframe::App for Foto {
         let c = if state == "semcapa" || state == "vazio" { None } else { Some(self.covers[self.step as usize % 7].clone()) };
         // `nada`: só a janela, sem a sala, para saber quanto custa o quadro em si
         if state == "nada" { ui.painter().rect_filled(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(50. + (age as f32 * 60.) % 200., 50.)), 0., egui::Color32::RED); ctx.request_repaint() }
-        let act = if state == "nada" { sala::Act::None } else { self.room.show(ui, &View { now: &self.now, cover: c, shelf: &self.shelf, theme: &self.theme, verses: &self.verses }) };
+        let act = if state == "nada" { sala::Act::None } else { self.room.show(ui, &View { now: &self.now, cover: c, shelf: &self.shelf, theme: &self.theme, verses: &self.verses, fps: None, clear: Default::default() }) };
         if act != sala::Act::None { println!("{act:?}") }
         self.spent += begin.elapsed().as_secs_f64(); self.worst = self.worst.max(begin.elapsed().as_secs_f64()); self.frames += 1;
         if let Some((_, n)) = self.mark && self.frames > n + 1 { self.gap = self.gap.max(self.last.elapsed().as_secs_f64()) } self.last = Instant::now();

@@ -1,5 +1,5 @@
 //! Câmera medida nas fotos: tudo aqui está em pixels da imagem original.
-use egui::{Pos2, Rect, Vec2, pos2, vec2};
+use egui::{epaint::MarginF32, Pos2, Rect, Vec2, pos2, vec2};
 
 /// Um ponto (X,Z) do disco (raio 1) na altura h cai em
 ///   x = cx + (aX + dZ)/w ;  y = cy + (bZ - e h)/w ;  w = 1 - kZ - k2 h
@@ -48,8 +48,17 @@ impl Camera {
         let k = (size.x / self.size.x).max(size.y / self.size.y);
         (k, vec2((size.x - self.size.x * k) / 2., (size.y - self.size.y * k) * 0.62))
     }
+    /// O mesmo, com a foto deslizada até disco, capa e letra saírem de baixo do que cobre as beiradas. Nunca sobra beirada vazia.
+    pub fn fit_clear(&self, size: Vec2, clear: MarginF32) -> (f32, Vec2) {
+        let (k, o) = self.fit(size); if clear == MarginF32::ZERO { return (k, o) }
+        let slide = |o: f32, lo: f32, hi: f32, a: f32, z: f32, slack: f32| {
+            let to = if hi - lo > z - a { (a + z - lo - hi) / 2. } else { o.max(a - lo).min(z - hi) };
+            to.max(slack).min(0.)
+        };
+        let b = self.sleeve.iter().fold(self.disc().union(self.wall), |r, p| r.union(Rect::from_min_max(*p, *p))) * k; let left = size - self.size * k;
+        (k, vec2(slide(o.x, b.left(), b.right(), clear.left, size.x - clear.right, left.x), slide(o.y, b.top(), b.bottom(), clear.top, size.y - clear.bottom, left.y)))
+    }
     /// Elipse do disco na foto, para saber o que está em cima dele.
-    #[cfg(test)]
     pub fn disc(&self) -> Rect { rect(self.at(-1., 0., 0.).x, self.at(0., -1., 0.).y, self.at(1., 0., 0.).x, self.at(0., 1., 0.).y) }
     /// Centro do plano do disco e os dois eixos (raio 1) na foto.
     pub fn plane(&self) -> (Pos2, Vec2, Vec2) {
@@ -82,6 +91,16 @@ mod tests {
         for s in [vec2(1440., 900.), vec2(1024., 640.), vec2(3440., 1440.), vec2(1080., 1920.), vec2(500., 501.), vec2(900., 900.)] {
             let c = Camera::of(s); let (k, o) = c.fit(s);
             assert!(o.x <= 0.01 && o.y <= 0.01 && o.x + c.size.x * k >= s.x - 0.01 && o.y + c.size.y * k >= s.y - 0.01, "{s:?}");
+        }
+    }
+    #[test]
+    fn papel_de_parede_foge_da_barra_de_tarefas() {
+        let bar = |left, right, top, bottom| MarginF32 { left, right, top, bottom };
+        for (s, m) in [(vec2(5120., 1440.), bar(0., 0., 0., 96.)), (vec2(1280., 1024.), bar(140., 0., 0., 0.)), (vec2(1280., 1024.), bar(0., 140., 0., 0.)), (vec2(1920., 1080.), bar(0., 0., 0., 48.)), (vec2(1080., 1920.), bar(0., 0., 0., 48.))] {
+            let c = Camera::of(s); let (k, o) = c.fit_clear(s, m);
+            assert!(o.x <= 0.01 && o.y <= 0.01 && o.x + c.size.x * k >= s.x - 0.01 && o.y + c.size.y * k >= s.y - 0.01, "{s:?}");
+            let d = (c.disc() * k).translate(o); assert!(d.left() >= m.left && d.right() <= s.x - m.right && d.bottom() <= s.y - m.bottom, "{s:?} {d:?}");
+            assert_eq!(c.fit_clear(s, MarginF32::ZERO), c.fit(s));
         }
     }
     #[test]

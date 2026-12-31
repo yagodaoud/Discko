@@ -87,6 +87,11 @@ const TABLE: &[(&str, &str)] = &[
     ("Erro na conexão", "Connection error"), ("Desconectada", "Not connected"), ("Playlists, fila e busca liberadas", "Playlists, queue and search unlocked"), ("Para ver playlists, fila e buscar músicas", "To see playlists, the queue and search"), ("Sair", "Log out"),
     ("IDIOMA", "LANGUAGE"), ("GERAL", "GENERAL"), ("Tela de abertura", "Welcome screen"), ("Ver de novo", "Show again"),
     ("Atalhos: Espaço (tocar), ←/→ (faixa), ↑/↓ (volume), F/F11 (tela cheia), L (letra), Q (fila), Ctrl+K (busca), Ctrl+, (ajustes).", "Shortcuts: Space (play), ←/→ (track), ↑/↓ (volume), F/F11 (full screen), L (lyrics), Q (queue), Ctrl+K (search), Ctrl+, (settings)."),
+    // papel de parede
+    ("Papel de parede", "Wallpaper"), ("Papel de parede: atrás dos ícones", "Wallpaper: behind the icons"), ("Atrás dos ícones da área de trabalho", "Behind the desktop icons"), ("Sair do papel de parede", "Exit wallpaper"),
+    ("Pausar", "Pause"), ("Próxima", "Next"), ("Anterior", "Previous"), ("Fechar o Discko", "Quit Discko"),
+    ("Pra sair, use o ícone do Discko perto do relógio ou abra o Discko de novo", "To exit, use the Discko icon near the clock or open Discko again"),
+    ("O Windows não deixou a sala virar papel de parede, então ela ficou na janela.", "Windows didn't let the room become the wallpaper, so it stayed in its window."),
     // recados
     ("Conecte de novo para ver suas playlists.", "Connect again to see your playlists."), ("O Spotify não devolveu suas playlists.", "Spotify didn't return your playlists."), ("Não dá para abrir isso aqui.", "This can't be opened here."),
     ("O Spotify não deixa ver as músicas desta playlist.", "Spotify doesn't allow seeing the songs of this playlist."), ("Não consegui buscar a letra.", "Couldn't get the lyrics."), ("Conecte sua conta do Spotify.", "Connect your Spotify account."),

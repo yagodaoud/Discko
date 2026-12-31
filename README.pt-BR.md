@@ -33,6 +33,7 @@ O app fala português e inglês. Ele segue o idioma do sistema, e dá pra trocar
 - Letra sincronizada na parede; clique num verso pra pular até ele
 - Cenas de manhã, noite e chuva, ou nas cores da capa do álbum
 - Janela, tela cheia ou um relógio quando a música para
+- Papel de parede ao vivo atrás dos ícones, no Mac e no Windows
 
 **Fila e busca no Spotify** são opcionais. Precisam de Spotify Premium e de um app seu no Spotify, de graça; o Discko mostra o passo a passo. Não existe servidor do Discko. As letras vêm do [LRCLIB](https://lrclib.net).
 

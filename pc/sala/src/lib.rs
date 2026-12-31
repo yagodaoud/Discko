@@ -4,7 +4,7 @@
 use base::*;
 use camera::Camera;
 use chrono::Timelike;
-use egui::{Color32, Context, CursorIcon, Galley, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, TextureHandle, TextureId, TextureOptions, Ui, Vec2, pos2, vec2};
+use egui::{Color32, Context, CursorIcon, Galley, epaint::MarginF32, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, TextureHandle, TextureId, TextureOptions, Ui, Vec2, pos2, vec2};
 use forno::{Batch, Card, Desk, Geo, Id, Photo, Slot, Tint, Want};
 use std::{collections::VecDeque, sync::{Arc, mpsc}, time::Instant};
 use tinta::{Palette, Rgb, ink, mix, rgb};
@@ -39,6 +39,8 @@ pub struct View<'a> {
     pub theme: &'a str,
     /// Vazio: sem letra na parede.
     pub verses: &'a [Verse],
+    /// Papel de parede: quantos quadros por segundo no máximo (0: só redesenha quando alguém pede) e o que a barra de tarefas cobre.
+    pub fps: Option<u32>, pub clear: MarginF32,
 }
 
 /// O que a pessoa fez na sala neste quadro.
@@ -129,7 +131,7 @@ impl Stage {
         ui.allocate_rect(area, Sense::hover());
         if area.width() < 2. || area.height() < 2. { return Act::None }
         ui.painter().rect_filled(area, 0., Color32::from_rgb(11, 15, 16));
-        self.order(&ctx, area.size() * ppp, v, t);
+        self.order(&ctx, area.size() * ppp, ppp, v, t);
         let mut busy = self.unload(&ctx, t); if busy { ctx.request_repaint() }
         let Some((cam, photo)) = self.scene else { return Act::None };
 
@@ -142,7 +144,7 @@ impl Stage {
         for l in [&mut self.back, &mut self.plate, &mut self.sleeve, &mut self.disc, &mut self.pin, &mut self.weather].into_iter().chain(&mut self.shelf) { busy |= l.sweep(t) }
 
         // de trás para a frente
-        let p = ui.painter().with_clip_rect(area); let (k, o) = cam.fit(area.size()); let map = Map { k, o: area.min + o };
+        let p = ui.painter().with_clip_rect(area); let (k, o) = cam.fit_clear(area.size(), v.clear); let map = Map { k, o: area.min + o };
         let stack = |l: &Layer| l.each(t, |x, a| for (r, tex) in &x.tiles { p.image(tex.id(), map.rect(*r), letra::UV, white(a)); });
         let covered = self.plate.stack.last().is_some_and(|x| x.tiles.iter().fold(Rect::NOTHING, |r, t| r.union(map.rect(t.0))).expand(0.6).contains_rect(area));
         if !covered { stack(&self.back) }
@@ -178,20 +180,21 @@ impl Stage {
 
         let dusk = 1. - tempo::smooth(((t - self.born) / 0.5) as f32); // a primeira cena acende
         if dusk > 0. { busy = true; p.rect_filled(area, 0., Color32::from_rgb(11, 15, 16).gamma_multiply(dusk)); }
-        if busy || turning {
+        if (busy || turning) && v.fps != Some(0) {
             // minimizada ou coberta, só confere de vez em quando se já voltou
             let hidden = ctx.input(|i| { i.viewport().visible() == Some(false) });
             let wait = if hidden { Some(1.) } else { self.pace.wait(t, self.clock.beat(), busy) };
+            let wait = match v.fps { Some(n) => Some(wait.unwrap_or(0.).max(1. / n as f64)), None => wait };
             match wait { Some(s) => ctx.request_repaint_after_secs((s - (self.epoch.elapsed().as_secs_f64() - t)).max(0.001) as f32), None => ctx.request_repaint() }
         }
         act
     }
 
     /// Escolhe o que a cena deve mostrar e deixa o pedido no forno se algo mudou.
-    fn order(&mut self, ctx: &Context, px: Vec2, v: &View, t: f64) {
+    fn order(&mut self, ctx: &Context, px: Vec2, ppp: f32, v: &View, t: f64) {
         let (w, h) = (px.x.round() as usize, px.y.round() as usize);
         if (self.size.0, self.size.1) != (w, h) { self.size = (w, h, t) }
-        let mut geo = Geo::new(w, h);
+        let mut geo = Geo::new(w, h, v.clear * ppp);
         if let Some(a) = &self.asked && !a.geo.same(&geo) { // enquanto a borda é arrastada, a cena pronta só é esticada
             let left = 0.15 - (t - self.size.2); if left > 0. { ctx.request_repaint_after_secs(left as f32 + 0.005); geo = a.geo }
         }

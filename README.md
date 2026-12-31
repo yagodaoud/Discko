@@ -28,7 +28,7 @@ The app speaks English and Portuguese. It follows your system, and you can chang
 
 ## What it does
 
-- Follows Spotify and Spotifast on every system, plus Apple Music on the Mac and any other music app on Windows and Linux
+- Follows Spotify and Spotifast on every system, plus Apple Music on the Mac, YouTube Music in the browser, and any other music app on Windows and Linux
 - Play, pause, skip, seek, volume, shuffle and repeat, with your recent albums on the shelf
 - Synced lyrics on the wall; click a line to jump to it
 - Morning, golden hour, night, rain, snow and city scenes, or colors taken from the album cover

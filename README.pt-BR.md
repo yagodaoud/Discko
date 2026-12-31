@@ -28,7 +28,7 @@ O app fala português e inglês. Ele segue o idioma do sistema, e dá pra trocar
 
 ## O que faz
 
-- Acompanha o Spotify e o Spotifast em todos os sistemas, o Apple Music no Mac e qualquer outro app de música no Windows e no Linux
+- Acompanha o Spotify e o Spotifast em todos os sistemas, o Apple Music no Mac, o YouTube Music no navegador e qualquer outro app de música no Windows e no Linux
 - Play, pausa, pular, avançar, volume, aleatório e repetir, com seus álbuns recentes na prateleira
 - Letra sincronizada na parede; clique num verso pra pular até ele
 - Cenas de manhã, hora dourada, noite, chuva, neve e cidade, ou nas cores da capa do álbum

@@ -523,7 +523,7 @@ impl DisckoApp {
     fn embed(&mut self, ctx: &egui::Context, win: &winit::window::Window) -> bool {
         self.max_before_wall |= win.is_maximized();
         win.set_maximized(false);
-        let ok = self.wall.enter(win, ctx, &self.cloud.pref("parede_mon").unwrap_or_default(), self.wall_soon.is_some());
+        let ok = self.wall.enter(win, ctx, &self.cloud.pref("parede_mon").unwrap_or_default(), self.wall_soon.is_some(), self.wall_ambient());
         if ok {
             // fica 8 s na tela, o dobro de um aviso comum
             self.toast = Some(("Pra sair, use o ícone do Discko perto do relógio ou abra o Discko de novo".into(), Instant::now() + Duration::from_secs(4)));
@@ -581,6 +581,7 @@ impl DisckoApp {
                         self.cloud.set_pref("parede_mon", &name);
                     }
                 }
+                Cmd::Ambient => self.cloud.set_pref("parede_tocando", if self.wall_ambient() { "0" } else { "1" }),
                 Cmd::Leave => self.leave_wall(ctx),
                 Cmd::Update => {
                     self.leave_wall(ctx);
@@ -592,8 +593,11 @@ impl DisckoApp {
         if let Some(win) = self.winit_window.clone() {
             self.wall.follow(&win, ctx);
         }
-        self.wall.tell(self.current_playback().playing, matches!(self.cloud.update(), Update::Ready | Update::Failed));
+        self.wall.tell(self.current_playback().playing, matches!(self.cloud.update(), Update::Ready | Update::Failed), self.wall_ambient());
     }
+
+    /// O papel de parede só aparece com música tocando.
+    fn wall_ambient(&self) -> bool { self.cloud.pref("parede_tocando").as_deref() == Some("1") }
 
     fn list_monitors(&self) -> Vec<MonitorEntry> {
         if self.photo.is_some() {
@@ -1560,6 +1564,7 @@ impl eframe::App for DisckoApp {
                 rest_minutes: self.rest_minutes,
                 pinned: self.pinned,
                 start_fullscreen: self.start_fullscreen,
+                wall_ambient: self.wall_ambient(),
                 monitors: &monitors,
                 login: &login,
             };
@@ -1602,6 +1607,7 @@ impl eframe::App for DisckoApp {
                         .set_pref("abrir_tela_cheia", if on { "1" } else { "0" });
                 }
                 SettingsAction::EnterWall => self.enter_wall(&ctx),
+                SettingsAction::SetWallAmbient(on) => self.cloud.set_pref("parede_tocando", if on { "1" } else { "0" }),
                 SettingsAction::SelectMonitor(idx) => self.move_to_monitor(&ctx, idx),
                 SettingsAction::NextMonitor => self.next_monitor(&ctx),
                 SettingsAction::ConnectSpotify => {

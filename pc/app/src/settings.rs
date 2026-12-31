@@ -31,6 +31,7 @@ pub enum SettingsAction {
     SetPinned(bool),
     SetStartFullscreen(bool),
     EnterWall,
+    SetWallAmbient(bool),
     SelectMonitor(usize),
     NextMonitor,
     ConnectSpotify,
@@ -66,6 +67,7 @@ pub struct SettingsView<'a> {
     pub rest_minutes: u32,
     pub pinned: bool,
     pub start_fullscreen: bool,
+    pub wall_ambient: bool,
     pub monitors: &'a [MonitorEntry],
     pub login: &'a Login,
     pub language: &'a str,
@@ -281,6 +283,11 @@ pub fn show(
                                 let mut wall = false; // com ele ligado os ajustes não aparecem
                                 if toggle_row(ui, "Papel de parede", Some("Atrás dos ícones da área de trabalho"), &mut wall) {
                                     actions.push(SettingsAction::EnterWall);
+                                }
+                                hairline(ui);
+                                let mut ambient = view.wall_ambient;
+                                if toggle_row(ui, "Só quando estiver tocando", Some("O papel de parede some 20 s depois da pausa"), &mut ambient) {
+                                    actions.push(SettingsAction::SetWallAmbient(ambient));
                                 }
                                 hairline(ui);
                             }

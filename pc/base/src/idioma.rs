@@ -93,6 +93,7 @@ const TABLE: &[(&str, &str)] = &[
     ("Atalhos: Espaço (tocar), ←/→ (faixa), ↑/↓ (volume), F/F11 (tela cheia), L (letra), Q (fila), Ctrl+K (busca), Ctrl+, (ajustes).", "Shortcuts: Space (play), ←/→ (track), ↑/↓ (volume), F/F11 (full screen), L (lyrics), Q (queue), Ctrl+K (search), Ctrl+, (settings)."),
     // papel de parede
     ("Papel de parede", "Wallpaper"), ("Papel de parede: atrás dos ícones", "Wallpaper: behind the icons"), ("Atrás dos ícones da área de trabalho", "Behind the desktop icons"), ("Sair do papel de parede", "Exit wallpaper"),
+    ("Só quando estiver tocando", "Only while playing"), ("O papel de parede some 20 s depois da pausa", "The wallpaper leaves 20 s after you pause"),
     ("Pausar", "Pause"), ("Próxima", "Next"), ("Anterior", "Previous"), ("Fechar o Discko", "Quit Discko"),
     ("Pra sair, use o ícone do Discko perto do relógio ou abra o Discko de novo", "To exit, use the Discko icon near the clock or open Discko again"),
     ("O Windows não deixou a sala virar papel de parede, então ela ficou na janela.", "Windows didn't let the room become the wallpaper, so it stayed in its window."),

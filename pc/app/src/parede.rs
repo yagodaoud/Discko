@@ -12,6 +12,8 @@ pub enum Cmd {
     Next,
     Previous,
     NextMonitor,
+    /// Liga e desliga o "só quando estiver tocando".
+    Ambient,
     Update,
     Leave,
     Quit,
@@ -40,13 +42,13 @@ mod nada {
     pub struct Wall;
     impl Wall {
         pub fn on(&self) -> bool { false }
-        pub fn enter(&mut self, _: &Window, _: &egui::Context, _: &str, _quiet: bool) -> bool { false }
+        pub fn enter(&mut self, _: &Window, _: &egui::Context, _: &str, _quiet: bool, _ambient: bool) -> bool { false }
         pub fn leave(&mut self, _: &Window, _: &egui::Context) {}
         pub fn bye(&mut self) {}
         pub fn follow(&mut self, _: &Window, _: &egui::Context) {}
         pub fn look(&self) -> Look { Look::default() }
         pub fn cmds(&self) -> Vec<Cmd> { Vec::new() }
-        pub fn tell(&self, _playing: bool, _update: bool) {}
+        pub fn tell(&self, _playing: bool, _update: bool, _ambient: bool) {}
         pub fn next_monitor(&mut self) -> Option<String> { None }
     }
     pub fn cloak(_: &Window, _: bool) {}
@@ -76,7 +78,7 @@ mod win {
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::Relaxed},
     };
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
     use windows::{
         Win32::{
             Foundation::*,
@@ -109,6 +111,8 @@ mod win {
         mon: Mutex<String>, at: Mutex<Option<Mon>>,
         fps: AtomicU32,
         moved: AtomicBool, playing: AtomicBool, update: AtomicBool,
+        /// Só aparece com música tocando; `away`: está fora, esperando.
+        ambient: AtomicBool, away: AtomicBool,
         cmds: Mutex<Vec<Cmd>>,
     }
 
@@ -202,8 +206,8 @@ mod win {
     }
 
     /// Põe a janela no monitor `m` e logo atrás dos ícones.
-    fn place(app: HWND, host: Host, m: &Mon) {
-        let s = span(m);
+    fn place(app: HWND, host: Host, m: &Mon, away: bool) {
+        let s = spot(host, m, away);
         let mut p = [POINT { x: s[0], y: s[1] }];
         unsafe {
             MapWindowPoints(None, Some(host.parent), &mut p);
@@ -215,12 +219,20 @@ mod win {
             }
         }
     }
+    /// Fora de cena, no arranjo novo a sala fica transparente; no antigo, vai para longe da tela. Escondida de verdade, o
+    /// eframe pararia e ela não saberia da próxima música.
+    fn spot(host: Host, m: &Mon, away: bool) -> [i32; 4] {
+        let [l, t, r, b] = span(m);
+        if away && host.icons.is_none() { [l - FAR, t, r - FAR, b] } else { [l, t, r, b] }
+    }
+    const FAR: i32 = 20_000;
+    fn fade(app: HWND, a: u8) { unsafe { let _ = SetLayeredWindowAttributes(app, COLORREF(0), a, LWA_ALPHA); } }
     /// Continua filha da área de trabalho, à vista, atrás dos ícones e do tamanho do monitor?
-    fn settled(app: HWND, host: Host, m: &Mon) -> bool {
+    fn settled(app: HWND, host: Host, m: &Mon, away: bool) -> bool {
         unsafe {
             GetAncestor(app, GA_PARENT) == host.parent
                 && IsWindowVisible(app).as_bool()
-                && arr(rect(app)) == span(m)
+                && arr(rect(app)) == spot(host, m, away)
                 && host.icons.is_none_or(|i| below(i, app) && find(Some(host.parent), None, w!("WorkerW")).is_none_or(|w| below(app, w)))
         }
     }
@@ -237,7 +249,7 @@ mod win {
         pub fn on(&self) -> bool { self.0.is_some() }
 
         /// A janela já deve estar fora da tela cheia e não maximizada. Falso: nada mudou (e, com `quiet`, ela segue escondida).
-        pub fn enter(&mut self, win: &Window, ctx: &egui::Context, mon: &str, quiet: bool) -> bool {
+        pub fn enter(&mut self, win: &Window, ctx: &egui::Context, mon: &str, quiet: bool, ambient: bool) -> bool {
             if self.on() { return true }
             let Some(app) = handle(win) else { return false };
             let mon = if monitors().iter().any(|m| m.name == mon) { mon.to_owned() } else {
@@ -245,11 +257,12 @@ mod win {
             };
             let (Some(host), Some(m)) = (host(), pick(&mon)) else { return false };
             let (style, ex) = unsafe { (GetWindowLongPtrW(app, GWL_STYLE), GetWindowLongPtrW(app, GWL_EXSTYLE)) };
+            let away = quiet && ambient; // abriu com o Windows: só entra em cena quando a música tocar
             let back = Now {
                 shared: Arc::new(Shared {
                     ctx: ctx.clone(), app: app.0 as _, parent: host.parent.0 as _, icons: host.icons.map_or(0, |h| h.0 as _),
                     tray: AtomicIsize::new(0), mon: Mutex::new(mon), at: Mutex::new(Some(m.clone())), fps: AtomicU32::new(30),
-                    moved: false.into(), playing: false.into(), update: false.into(), cmds: Mutex::default(),
+                    moved: false.into(), playing: false.into(), update: false.into(), ambient: ambient.into(), away: away.into(), cmds: Mutex::default(),
                 }),
                 style, ex, rect: rect(app), zoom: ctx.zoom_factor(),
             };
@@ -262,14 +275,14 @@ mod win {
                 let e = (ex as u32 & !(WS_EX_APPWINDOW | WS_EX_WINDOWEDGE | WS_EX_ACCEPTFILES).0) | WS_EX_NOACTIVATE.0 | layer;
                 SetWindowLongPtrW(app, GWL_STYLE, s as i32 as isize);
                 SetWindowLongPtrW(app, GWL_EXSTYLE, e as isize);
-                if layer != 0 { let _ = SetLayeredWindowAttributes(app, COLORREF(0), 255, LWA_ALPHA); }
+                if layer != 0 { fade(app, if away { 0 } else { 255 }) }
                 let _ = SetParent(app, Some(host.parent));
                 let _ = SetWindowPos(app, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
                 veil(app, false);
-                place(app, host, &m);
+                place(app, host, &m, away);
                 let _ = ShowWindow(app, SW_SHOWNA);
             }
-            if !settled(app, host, &m) {
+            if !settled(app, host, &m, away) {
                 restore(app, &back, quiet);
                 return false;
             }
@@ -302,7 +315,7 @@ mod win {
         pub fn follow(&mut self, win: &Window, ctx: &egui::Context) {
             let Some(n) = &self.0 else { return };
             if n.shared.moved.swap(false, Relaxed) && let Some(m) = pick(&hold(&n.shared.mon)) {
-                place(hwnd(n.shared.app), n.shared.host(), &m);
+                place(hwnd(n.shared.app), n.shared.host(), &m, n.shared.away.load(Relaxed));
                 *hold(&n.shared.at) = Some(m);
             }
             self.zoom(win, ctx);
@@ -328,8 +341,8 @@ mod win {
         }
         pub fn cmds(&self) -> Vec<Cmd> { self.0.as_ref().map_or(Vec::new(), |n| std::mem::take(&mut *hold(&n.shared.cmds))) }
         /// O que o menu precisa saber.
-        pub fn tell(&self, playing: bool, update: bool) {
-            if let Some(n) = &self.0 { n.shared.playing.store(playing, Relaxed); n.shared.update.store(update, Relaxed) }
+        pub fn tell(&self, playing: bool, update: bool, ambient: bool) {
+            if let Some(n) = &self.0 { n.shared.playing.store(playing, Relaxed); n.shared.update.store(update, Relaxed); n.shared.ambient.store(ambient, Relaxed) }
         }
         /// Devolve o nome do monitor novo, para lembrar dele.
         pub fn next_monitor(&mut self) -> Option<String> {
@@ -377,7 +390,7 @@ mod win {
     // MARK: - ícone perto do relógio
 
     /// O que só a linha do ícone usa.
-    struct Desk { s: Arc<Shared>, added: Cell<bool>, locked: Cell<bool>, dark: Cell<bool>, born: u32 }
+    struct Desk { s: Arc<Shared>, added: Cell<bool>, locked: Cell<bool>, dark: Cell<bool>, born: u32, heard: Cell<Instant>, alpha: Cell<u8> }
     thread_local! { static DESK: RefCell<Option<Desk>> = const { RefCell::new(None) } }
 
     impl Shared {
@@ -391,7 +404,7 @@ mod win {
             RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: me, lpszClassName: TRAY, ..Default::default() });
             // de topo e escondida: janela só de mensagens não ouve o TaskbarCreated
             let Ok(h) = CreateWindowExW(WS_EX_TOOLWINDOW, TRAY, w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(me), None) else { return };
-            DESK.with(|d| *d.borrow_mut() = Some(Desk { s: s.clone(), added: false.into(), locked: false.into(), dark: false.into(), born: RegisterWindowMessageW(w!("TaskbarCreated")) }));
+            DESK.with(|d| *d.borrow_mut() = Some(Desk { s: s.clone(), added: false.into(), locked: false.into(), dark: false.into(), heard: Instant::now().into(), alpha: Cell::new(if s.away.load(Relaxed) { 0 } else { 255 }), born: RegisterWindowMessageW(w!("TaskbarCreated")) }));
             s.tray.store(h.0 as _, Relaxed);
             let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
             let power = RegisterPowerSettingNotification(HANDLE(h.0), &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
@@ -408,6 +421,7 @@ mod win {
     unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         unsafe {
             match msg {
+                WM_TIMER if wp.0 == FADE => step(h),
                 WM_TIMER | WM_DISPLAYCHANGE | WM_SETTINGCHANGE => tick(h),
                 ICON => if matches!(lp.0 as u32 & 0xffff, WM_CONTEXTMENU | NIN_SELECT | NIN_KEYSELECT) { menu(h) },
                 COME_BACK => { desk(|d| d.s.push(Cmd::Leave)); return LRESULT(1) }
@@ -449,7 +463,7 @@ mod win {
 
     fn menu(h: HWND) {
         let Some(s) = desk(|d| d.s.clone()) else { return };
-        let all = [Cmd::PlayPause, Cmd::Next, Cmd::Previous, Cmd::NextMonitor, Cmd::Leave, Cmd::Update, Cmd::Quit];
+        let all = [Cmd::PlayPause, Cmd::Next, Cmd::Previous, Cmd::NextMonitor, Cmd::Ambient, Cmd::Leave, Cmd::Update, Cmd::Quit];
         unsafe {
             let Ok(m) = CreatePopupMenu() else { return };
             let add = |c: Cmd, t: &str| { let i = all.iter().position(|x| *x == c).unwrap_or(0) + 1; let _ = AppendMenuW(m, MF_STRING, i, &HSTRING::from(base::tr(t))); };
@@ -459,6 +473,8 @@ mod win {
             add(Cmd::Previous, "Anterior");
             line();
             if monitors().len() > 1 { add(Cmd::NextMonitor, "Mover para o próximo monitor") }
+            add(Cmd::Ambient, "Só quando estiver tocando");
+            if s.ambient.load(Relaxed) { let i = all.iter().position(|x| *x == Cmd::Ambient).unwrap_or(0) + 1; CheckMenuItem(m, i as u32, MF_CHECKED.0); }
             add(Cmd::Leave, "Sair do papel de parede");
             line();
             if s.update.load(Relaxed) { add(Cmd::Update, "Atualização disponível") }
@@ -483,13 +499,53 @@ mod win {
         if !unsafe { IsWindow(Some(app)) }.as_bool() { return }
         let mon = hold(&s.mon).clone();
         let Some(m) = pick(&mon) else { return }; // nenhum monitor ligado
+        heed(h, &s, app, &m);
+        let away = s.away.load(Relaxed);
         let same = hold(&s.at).as_ref() == Some(&m);
-        if !same || !settled(app, s.host(), &m) { s.moved.store(true, Relaxed); s.ctx.request_repaint() }
+        if !same || !settled(app, s.host(), &m, away) { s.moved.store(true, Relaxed); s.ctx.request_repaint() }
         let mut p = SYSTEM_POWER_STATUS::default();
         let _ = unsafe { GetSystemPowerStatus(&mut p) };
         // o dia inteiro na tela, 30 quadros bastam para o disco e custam um terço dos 60; na bateria, menos ainda
-        let fps = if hidden || covered(&m) { 0 } else if p.SystemStatusFlag == 1 { 15 } else if p.ACLineStatus == 0 { 24 } else { 30 };
+        let fps = if hidden || away || covered(&m) { 0 } else if p.SystemStatusFlag == 1 { 15 } else if p.ACLineStatus == 0 { 24 } else { 30 };
         if s.fps.swap(fps, Relaxed) != fps { s.ctx.request_repaint() }
+    }
+
+    /// Pausa curta ou troca de música não tira a sala.
+    const PATIENCE: Duration = Duration::from_secs(20);
+    const FADE: usize = 2;
+
+    /// A sala entra com a música e sai um tempo depois dela.
+    fn heed(h: HWND, s: &Shared, app: HWND, m: &Mon) {
+        let stay = !s.ambient.load(Relaxed) || s.playing.load(Relaxed);
+        let away = desk(|d| { if stay { d.heard.set(Instant::now()) } !stay && (s.away.load(Relaxed) || d.heard.get().elapsed() >= PATIENCE) }).unwrap_or(false);
+        if away == s.away.load(Relaxed) { return }
+        if s.icons != 0 {
+            // saindo, continua desenhando até sumir: quem marca `away` é o último passo
+            if !away { s.away.store(false, Relaxed) }
+            unsafe { SetTimer(Some(h), FADE, 16, None); }
+        } else {
+            s.away.store(away, Relaxed);
+            place(app, s.host(), m, away);
+            repaint(s);
+        }
+    }
+    /// Um passo do fade: 0,8 s para entrar, 1,2 s para sair.
+    fn step(h: HWND) {
+        let Some((s, done)) = desk(|d| {
+            let stay = !d.s.ambient.load(Relaxed) || d.s.playing.load(Relaxed);
+            if stay { d.heard.set(Instant::now()) }
+            let on = stay || (d.heard.get().elapsed() < PATIENCE && !d.s.away.load(Relaxed));
+            let a = if on { d.alpha.get().saturating_add(5) } else { d.alpha.get().saturating_sub(3) };
+            d.alpha.set(a);
+            (d.s.clone(), a == if on { 255 } else { 0 })
+        }) else { return };
+        let app = hwnd(s.app);
+        if unsafe { IsWindow(Some(app)) }.as_bool() { fade(app, desk(|d| d.alpha.get()).unwrap_or(255)) }
+        if done {
+            unsafe { let _ = KillTimer(Some(h), FADE); }
+            s.away.store(desk(|d| d.alpha.get()) == Some(0), Relaxed);
+            tick(h);
+        }
     }
 
     /// Outras janelas tampam toda a área livre do monitor?

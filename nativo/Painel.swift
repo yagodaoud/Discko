@@ -72,6 +72,7 @@ final class Panel: NSView {
         flip("Nome na capa", "Música, artista e álbum", taste.title) { p.set(!$0, forKey: "semTitulo"); app.configure() }
         flip("Por cima da barra do Mac", "Em tela cheia, a sala vai até o topo", !p.bool(forKey: "barraDoMac")) { p.set(!$0, forKey: "barraDoMac"); app.configure() }
         line("Papel de parede", "Atrás dos ícones e do Dock", GlassButton("Ativar", size: 12) { app.enterWall() })
+        flip("Só quando estiver tocando", "O papel de parede some 20 s depois da pausa", p.bool(forKey: "soTocando")) { p.set($0, forKey: "soTocando") }
         flip("Player sempre visível", nil, p.bool(forKey: "fixo")) { app.view.pin($0) }; shut()
 
         open("Detalhes da sala"); let d = taste.decor

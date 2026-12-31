@@ -14,7 +14,7 @@ let n=0,playing=true,base=60000,since=performance.now();const pos=()=>playing?ba
 const song=(i)=>({uri:"spotify:track:"+i,metadata:{title:names[i%6][0],artist_name:names[i%6][1],album_title:names[i%6][2],album_uri:"spotify:album:"+i%6,artist_uri:"spotify:artist:"+i%6,image_xlarge_url:"spotify:image:"+i%6}});
 const fire=(t)=>(on[t]||[]).slice().forEach(f=>f({type:t}));window.count=()=>Object.values(on).flat().length;
 window.Spicetify={Locale:{getLocale:()=>new URLSearchParams(location.search).get("lang")||"en"},showNotification:(m)=>console.error("notice: "+m),LocalStorage:{get:k=>store[k]??null,set:(k,v)=>store[k]=v},Platform:{History:{push:p=>window.went=p}},URI:{from:u=>({toURLPath:()=>"/"+u.split(":").slice(1).join("/")})},
-Playbar:{Button:class{constructor(l,i,f){window.toggle=f}set active(v){}}},
+Playbar:{Button:class{constructor(l,i,f){window.toggle=f;this.element=document.createElement("button")}set active(v){}}},
 Player:{data:{item:song(0)},addEventListener:(t,f)=>(on[t]||=[]).push(f),removeEventListener:(t,f)=>on[t]=on[t].filter(x=>x!==f),getDuration:()=>200000,getProgress:pos,isPlaying:()=>playing,togglePlay(){base=pos();since=performance.now();playing=!playing;fire("onplaypause")},next(){n++;set(0);this.data={item:song(n)};fire("songchange")},back(){},seek:set,playUri:u=>window.played=u}};
 </script><script src="/spicetify/discko.js"></script>`;
 const server = createServer((q, r) => { const u = new URL(q.url, "http://x"); if (u.pathname === "/") return r.setHeader("content-type", "text/html"), r.end(page); const f = join(root, normalize(u.pathname)); if (!f.startsWith(root) || !existsSync(f)) return (r.statusCode = 404), r.end(); r.setHeader("content-type", f.endsWith(".js") ? "text/javascript" : "image/webp"); r.end(readFileSync(f)); }).listen(0, "127.0.0.1");
@@ -42,6 +42,7 @@ let bad = 0; const check = (what, ok) => { if (!ok) bad++; console.log(ok ? "ok 
 try {
   await size(1440, 900); await go(); check("nothing exists before it is opened", await js("!document.querySelector('#discko')")); await cost("closed");
   await js("toggle()"); await nap(5000); await shot("1-auto"); for (let i = 1; i < 5; i++) { await js("Spicetify.Player.next()"); await nap(1500); } await nap(3500); await shot("2-shelf");
+  const turned = () => js("document.querySelector('#discko .disc').getAnimations()[0].currentTime"), t0 = await turned(); await nap(500); check("the record turns", (await turned()) - t0 > 300);
   check("covers on the shelf", (await js("document.querySelectorAll('#discko .slot').length")) === 4); check("lyrics on the wall", (await js("document.querySelectorAll('#discko .wall p').length")) >= 2);
   for (const [i, r] of ["manha", "dourada", "noite", "chuva", "neve", "cidade"].entries()) { await pick(i + 1); await nap(2800); await js("Spicetify.Player.seek(" + (20000 + i * 30000) + ")"); await nap(3200); await shot("sala-" + r); await cost(r + ", playing"); }
   await js("Spicetify.Player.togglePlay()"); await nap(5000); await shot("3-paused"); check("stands still when paused", await js("document.getAnimations().every(a=>a.playState!=='running')")); await cost("paused"); await js("Spicetify.Player.togglePlay()");

@@ -51,6 +51,10 @@ No Mac, um tema é uma foto mais o lugar de cada peça. Vá em **Ajustes → Cri
 
 Um tema só tem imagens e posições, nunca código. Windows e Linux ainda não abrem temas. O [formato](docs/temas.md) está documentado.
 
+## Dentro do Spotify
+
+Usa o [Spicetify](https://spicetify.app)? O Discko também é uma [extensão](spicetify/README.md) que abre a sala dentro do app do Spotify no computador.
+
 ## Compilar
 
 ```sh

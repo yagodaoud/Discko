@@ -4,7 +4,7 @@
 //
 // How it stays light: nothing exists until the room is opened, and closing it removes everything. The record, the
 // weather and the lamp are compositor animations (no JavaScript per frame). The tonearm is a small canvas, redrawn
-// only when it moved enough to be seen. The numbers come from pc/sala in the same repository.
+// only when it moved enough to be seen. Spotify's own page is hidden while the room covers it, so it stops painting. The numbers come from pc/sala in the same repository.
 (async function discko() {
   "use strict";
   while (!(window.Spicetify?.Player?.addEventListener && Spicetify.Platform && Spicetify.LocalStorage && (Spicetify.Playbar?.Button || Spicetify.Topbar?.Button) && document.body)) await new Promise((r) => setTimeout(r, 300));
@@ -208,6 +208,7 @@
   const STYLE = `
 #discko{outline:0;position:fixed;inset:0 0 var(--discko-bar,0px) 0;z-index:9000;overflow:hidden;background:#0b0f10;color:#fff6ea;font-family:var(--encore-body-font-stack,system-ui,sans-serif);user-select:none;contain:strict;-webkit-app-region:no-drag}
 #discko:fullscreen{inset:0}
+.Root__top-container>:not(.Root__now-playing-bar){visibility:hidden!important}
 #discko *{box-sizing:border-box}
 #discko .stage{position:absolute;left:0;top:0;transform-origin:0 0;transition:opacity .5s}
 #discko .stage>*,#discko .stage>div>*,#discko .stage canvas{position:absolute;pointer-events:none}
@@ -252,6 +253,8 @@
     // Spotify's own player bar stays in reach
     const native = document.querySelector(".Root__now-playing-bar, [data-testid=now-playing-bar]"); const fitBar = () => { const r = native?.getBoundingClientRect(), h = r && r.height > 20 && r.bottom > innerHeight - 40 ? innerHeight - r.top : 0; root.style.setProperty("--discko-bar", h + "px"); root.classList.toggle("alone", !h); };
     fitBar(); on(window, "resize", fitBar);
+    // buttons that open a page or a side panel would open it behind the room
+    if (native) on(native, "click", (e) => { const b = e.target.closest("a[href],button"); if (b?.matches("a[href],[data-testid=cover-art-button]") || (b?.closest(".main-nowPlayingBar-extraControls") && !b.closest(".volume-bar,[data-testid=pip-toggle-button],[data-discko]"))) close(); }, { capture: true });
     const button = (name, act, cls) => { const b = el("button", cls, s.bar); b.innerHTML = icon(name); b.title = say[name]; b.setAttribute("aria-label", say[name]); on(b, "click", act); return b; };
     button("back", () => player.back(), "play"); s.toggle = button("play", () => player.togglePlay(), "play"); button("next", () => player.next(), "play");
     s.pick = button("room", () => menu(s.menu.hidden)); button("full", full); button("close", close); s.menu.hidden = true;
@@ -336,11 +339,11 @@
     const was = s.turn ? s.turn.currentTime % TURN : 0, rate = s.turn?.playbackRate, going = s.turn?.playState === "running"; s.turn?.cancel();
     s.turn = s.disc.animate([{ transform: "rotate(0turn)" }, { transform: "rotate(1turn)" }], { duration: TURN, iterations: Infinity, easing: s.fast ? "steps(144)" : "linear" }); s.turn.currentTime = was; if (rate !== undefined) s.turn.playbackRate = rate; if (!going) s.turn.pause();
   }
-  /** The platter speeds up and brakes; the room's air stops with the music. */
+  /** The platter speeds up and brakes; the room's air stops with the music. The first step may take no time: that is not a stop. */
   function live(on) {
     const s = S; if (!s?.ready) return; cancelAnimationFrame(s.ramp); s.toggle.innerHTML = icon(on ? "pause" : "play"); for (const a of s.loops) on ? a.play() : a.pause();
     let last = performance.now(); const goal = on ? 1 : 0; if (s.spin === goal) { s.turn.playbackRate = 1; return on ? s.turn.play() : s.turn.pause(); } if (on) s.turn.play();
-    const step = (t) => { if (S !== s) return; s.spin += (goal - s.spin) * (1 - Math.exp(-Math.max(0, t - last) / (on ? 380 : 550))); last = t; if (Math.abs(goal - s.spin) < 0.012) s.spin = goal; if (s.spin) s.turn.playbackRate = s.spin; else s.turn.pause(); if (s.spin !== goal) s.ramp = requestAnimationFrame(step); }; s.ramp = requestAnimationFrame(step);
+    const step = (t) => { if (S !== s) return; s.spin += (goal - s.spin) * (1 - Math.exp(-Math.max(0, t - last) / (on ? 380 : 550))); last = t; if (Math.abs(goal - s.spin) < 0.012) s.spin = goal; if (s.spin || on) s.turn.playbackRate = Math.max(s.spin, 0.001); else s.turn.pause(); if (s.spin !== goal) s.ramp = requestAnimationFrame(step); }; s.ramp = requestAnimationFrame(step);
   }
 
   // ---------- following the music ----------
@@ -397,7 +400,10 @@
 
   // ---------- the button ----------
   const face = `<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path fill-rule="evenodd" d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1.5a5.500 5.500 0 1 1 0 11 5.500 5.500 0 0 1 0-11zM8 5.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600zm0 2a.8.8 0 1 1 0 1.600.8.8 0 0 1 0-1.600z"/></svg>`;
-  let knob; if (Spicetify.Playbar?.Button) { const b = new Spicetify.Playbar.Button(say.open, face, () => (S ? close() : open()), false, false); knob = (on) => (b.active = on); } else new Spicetify.Topbar.Button(say.open, face, () => (S ? close() : open()));
+  let knob; if (Spicetify.Playbar?.Button) { const b = new Spicetify.Playbar.Button(say.open, face, () => (S ? close() : open()), false, false), e = b.element;
+    // its own look: Spicetify's button classes change with each Spotify version
+    if (e) { e.dataset.discko = ""; e.setAttribute("aria-label", say.open); const v = e.querySelector("svg"); if (v) v.style.display = "block"; e.style.cssText = "all:unset;box-sizing:border-box;width:32px;height:32px;display:grid;place-items:center;cursor:pointer;flex:none;opacity:.7"; e.onmouseenter = e.onfocus = () => (e.style.opacity = 1); e.onmouseleave = e.onblur = () => (e.style.opacity = S ? 1 : 0.7); }
+    knob = (on) => { if (!e) return void (b.active = on); e.setAttribute("aria-pressed", on); e.style.color = on ? "var(--spice-button,#1ed760)" : ""; e.style.opacity = on ? 1 : 0.7; }; } else new Spicetify.Topbar.Button(say.open, face, () => (S ? close() : open()));
   player.addEventListener("songchange", () => { if (!S) remember(track()); });
   remember(track());
 })();

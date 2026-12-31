@@ -51,6 +51,10 @@ On the Mac, a theme is a photo plus the place of each piece. Go to **Settings â†
 
 Themes only hold images and positions, never code. Windows and Linux can't open themes yet. The [format](docs/temas.md) is documented in Portuguese.
 
+## Inside Spotify
+
+Use [Spicetify](https://spicetify.app)? Discko is also an [extension](spicetify/README.md) that opens the room inside the Spotify desktop app.
+
 ## Build it yourself
 
 ```sh

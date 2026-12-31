@@ -24,6 +24,9 @@ enum Craft {
     static let stock: [Pack] = ["discko-treehouse", "discko-spaceship"].compactMap { n in
         guard let u = Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "temas"), var p = try? Pack(folder: u) else { return nil }; p.stock = true; return p
     }
+    /// As fotos que moram dentro do app: as dos temas prontos e as das cenas.
+    private static let photos: [Data] = (stock.flatMap { p in p.images.compactMap { p.home?.appendingPathComponent($0) } } + (Bundle.main.urls(forResourcesWithExtension: "webp", subdirectory: "img") ?? [])).compactMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }
+    static func ours(_ d: Data) -> Bool { photos.contains(d) }
     /// Pastas com problema e o que há de errado, para o aviso nos Ajustes.
     private(set) static var broken: [(String, String)] = []
     /// O que está aberto no editor ou num teste, sem instalar.

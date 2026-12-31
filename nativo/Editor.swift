@@ -167,7 +167,7 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
     private func ready() throws -> Pack {
         win.makeFirstResponder(nil)
         var p = pack; guard p.wide != nil || p.tall != nil else { throw Flaw("Escolha uma foto primeiro.") }
-        p.name = p.name.trimmingCharacters(in: .whitespaces); guard !p.name.isEmpty else { step = 2; fill(); throw Flaw("Dê um nome ao tema.") }
+        p.name = p.name.trimmingCharacters(in: .whitespaces); guard !p.name.isEmpty else { step = 2; fill(); (kept["c:Nome do tema"] as? Field)?.ask(); throw Flaw("Dê um nome ao tema.") }
         if p.id == Studio.draft { p.id = Craft.id(for: p.name) }; p.wide = p.wide?.tidy; p.tall = p.tall?.tidy
         _ = try Pack(zip: Zip(Zip.pack(p.bundle(bytes)))); return p
     }
@@ -182,7 +182,9 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
             say(tr("Tema salvo.")); if use { Studio.use("tema:" + out.id) }; return true
         } catch { say(error.localizedDescription, bad: true); return false }
     }
-    private func export() {
+    /// Foto que veio com o app não se exporta: o outro lado já tem. O botão só existe quando toda foto é da pessoa.
+    var shares: Bool { now != nil && !pack.images.contains { n in (try? bytes(n)).map(Craft.ours) ?? true } }
+    func export() {
         do {
             let p = try ready(), s = NSSavePanel(); s.nameFieldStringValue = p.id + "." + Pack.ext; if let t = UTType(filenameExtension: Pack.ext) { s.allowedContentTypes = [t] }
             s.beginSheetModal(for: win) { [weak self] r in guard let self, r == .OK, let u = s.url else { return }; do { try Craft.export(p, to: u, bytes); say(tr("Exportado.")) } catch { say(error.localizedDescription, bad: true) } }
@@ -200,7 +202,9 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
     // MARK: Janela
 
     static var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    private func say(_ t: String, bad: Bool = false) { toast.show(t, bad: bad, in: floor.frame) }
+    private func say(_ t: String, bad: Bool = false) { toast.show(t, bad: bad, in: speech) }
+    /// Onde os avisos aparecem: acima do seletor de telas.
+    private var speech: CGRect { var r = floor.frame; if now != nil, !tall { r.size.height -= 44 }; return r }
     private static let width: CGFloat = 324
     private func place() {
         guard let root = win.contentView else { return }
@@ -209,7 +213,7 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
         floor.frame = CGRect(x: m, y: 32, width: b.width - w - m, height: b.height - 32 - m); var f = floor.bounds
         hello.frame = f; looks.isHidden = now == nil || tall; if tall, view > 0 { view = 0; looks.go(0); marks.isHidden = false }
         looks.frame.origin = CGPoint(x: ((f.width - looks.frame.width) / 2).rounded(), y: floor.isFlipped ? f.height - 34 : 0); if !looks.isHidden { f.size.height -= 48; if !floor.isFlipped { f.origin.y = 48 } }
-        floor.dashed = now == nil; toast.seat(in: floor.frame)
+        floor.dashed = now == nil; toast.seat(in: speech)
         guard let l = now else { return }
         let z = view == 0 ? l.size : view == 1 ? CGSize(width: 1512, height: 982) : CGSize(width: 1920, height: 1080), k = min(f.width / z.width, f.height / z.height)
         let r = CGRect(x: f.minX + ((f.width - z.width * k) / 2).rounded(), y: f.minY + ((f.height - z.height * k) / 2).rounded(), width: (z.width * k).rounded(), height: (z.height * k).rounded())
@@ -302,8 +306,8 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
                 menu("origem", [("Gerada por IA", "ai"), ("Fotografia minha", "photo"), ("Desenho", "drawing"), ("Imagem 3D", "3d"), ("Mistura", "mixed")], pack.source) { [weak self] in self?.pack.source = $0; self?.dirty = true }
                 menu("licenca", [("Livre, sem crédito (CC0)", "CC0-1.0"), ("Livre, com crédito (CC BY)", "CC-BY-4.0"), ("Com crédito, sem uso comercial (CC BY-NC)", "CC-BY-NC-4.0"), ("Só para mim", "")] + (["", "CC0-1.0", "CC-BY-4.0", "CC-BY-NC-4.0"].contains(pack.license) ? [] : [(pack.license, pack.license)]), pack.license) { [weak self] in self?.pack.license = $0; self?.dirty = true }; y += 14
             }
-            buttons([("salvar", keep("salvar") { GlassButton("Salvar e usar", icon: "checkmark", main: true, size: 12.5) { [weak self] in self?.save(use: true) } }), ("exportar", keep("exportar") { GlassButton("Exportar", icon: "square.and.arrow.up", size: 12.5) { [weak self] in self?.export() } })], 12)
-            text("Compartilhe só imagens que você pode usar.", 11.5, 0.45)
+            buttons([("salvar", keep("salvar") { GlassButton("Salvar e usar", icon: "checkmark", main: true, size: 12.5) { [weak self] in self?.save(use: true) } })] + (shares ? [("exportar", keep("exportar") { GlassButton("Exportar", icon: "square.and.arrow.up", size: 12.5) { [weak self] in self?.export() } })] : []), 12)
+            if shares { text("Compartilhe só imagens que você pode usar.", 11.5, 0.45) }
         }
         page.frame = CGRect(x: 0, y: 0, width: w, height: y + 10); side.contentView.scroll(to: at); side.reflectScrolledClipView(side.contentView); win.invalidateCursorRects(for: page)
     }
@@ -707,6 +711,11 @@ private final class Field: NSView {
     init(_ hint: String, _ w: CGFloat, _ tag: Int, _ to: NSTextFieldDelegate) {
         super.init(frame: CGRect(x: 0, y: 0, width: w, height: 38)); wantsLayer = true; layer?.cornerRadius = 12; layer?.backgroundColor = rgba(255, 255, 255, 0.07)
         f.isBordered = false; f.drawsBackground = false; f.focusRingType = .none; f.font = .systemFont(ofSize: 13.5); f.textColor = NSColor(white: 1, alpha: 0.95); f.placeholderString = hint; f.tag = tag; f.delegate = to; f.setAccessibilityLabel(hint); f.cell?.usesSingleLineMode = true; f.cell?.isScrollable = true; f.frame = CGRect(x: 13, y: 9, width: w - 26, height: 20); addSubview(f)
+    }
+    /// Falta preencher: o campo chama a pessoa e já recebe o texto.
+    func ask() {
+        window?.makeFirstResponder(f); guard !Studio.still else { return }
+        let a = CAKeyframeAnimation(keyPath: "transform.translation.x"); a.values = [0, -7, 6, -4, 2, 0]; a.duration = 0.36; layer?.add(a, forKey: "falta")
     }
     required init?(coder: NSCoder) { nil }
 }

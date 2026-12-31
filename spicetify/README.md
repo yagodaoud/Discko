@@ -2,7 +2,7 @@
 
 The Discko room, inside the Spotify desktop app. It needs [Spicetify](https://spicetify.app).
 
-![Discko](../docs/spicetify.jpg)
+![Discko](https://raw.githubusercontent.com/yagodaoud/Discko/main/docs/spicetify.jpg)
 
 - The album spins on the turntable, and the tonearm follows the song.
 - Synced lyrics on the wall. Click a line to jump to it.

@@ -427,7 +427,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
     private func looks(_ menu: NSMenu) {
         let sc = sub("Tema", in: menu)
         for t in Theme.shown { add(t.title, #selector(setScene), t.id, on: scene == t.id, to: sc) }
-        sc.addItem(.separator()); add("Criar tema…", #selector(newTheme), to: sc); add("Abrir tema…", #selector(openTheme), to: sc)
+        sc.addItem(.separator()); add("Criar tema", #selector(newTheme), to: sc); add("Abrir tema", #selector(openTheme), to: sc)
         let mo = sub("Exibição", in: menu)
         for (t, v) in [("Janela", "janela"), ("Tela cheia", "cheia"), ("Papel de parede (atrás dos ícones)", "fundo")] { add(t, #selector(setMode), v, on: mode == v, to: mo) }
         mo.addItem(.separator()); add("Papel de parede só com música", #selector(toggleAmbient), on: ambient, to: mo)

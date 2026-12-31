@@ -197,7 +197,7 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
         switch step {
         case 0:
             text("Traga a foto de qualquer lugar. Ela pode já ter um toca-discos e capas em branco, ou não ter nada disso: o que faltar o app pinta.")
-            row([GlassButton("Escolher foto…", icon: "photo", main: true, size: 12.5) { [weak self] in self?.choose() }])
+            row([GlassButton("Escolher foto", icon: "photo", main: true, size: 12.5) { [weak self] in self?.choose() }])
             menu([("Partir de uma cena do Discko…", "")] + ["manha", "noite", "chuva"].map { (Theme.of($0).title, $0) }, "") { [weak self] in if !$0.isEmpty { self?.start(from: Theme.of($0)) } }
             text("Para janelas em pé, traga também uma foto em pé. Sem ela, o app recorta a deitada.", 11.5, 0.55)
             title("GERAR COM IA"); text("Descreva o lugar. O pedido completo sai pronto para colar na ferramenta de imagem que você usa.")
@@ -206,7 +206,7 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
             flip("Vou anexar o molde", order.guide) { [weak self] in self?.order.guide = $0; self?.retell() }
             text("O molde é um desenho com cada peça no lugar certo. Anexado ao pedido, a foto já sai quase encaixada.", 11.5, 0.55)
             area(order.text, 150, edit: false, "Pedido")
-            row([GlassButton("Copiar pedido", icon: "doc.on.doc", main: true, size: 12.5) { [weak self] in guard let self else { return }; copy(order.text) }, GlassButton("Salvar molde…", size: 12.5) { [weak self] in self?.mold() }])
+            row([GlassButton("Copiar pedido", icon: "doc.on.doc", main: true, size: 12.5) { [weak self] in guard let self else { return }; copy(order.text) }, GlassButton("Salvar molde", size: 12.5) { [weak self] in self?.mold() }])
         case 1:
             guard let l = now else { text("Escolha uma foto primeiro."); break }
             for p in Part.allCases {
@@ -236,7 +236,7 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
             title("COMO A FOTO FOI FEITA"); menu([("Gerada por IA", "ai"), ("Fotografia minha", "photo"), ("Desenho", "drawing"), ("Imagem 3D", "3d"), ("Mistura", "mixed")], pack.source) { [weak self] in self?.pack.source = $0; self?.dirty = true }
             title("LICENÇA"); menu([("Livre, sem crédito (CC0)", "CC0-1.0"), ("Livre, com crédito (CC BY)", "CC-BY-4.0"), ("Com crédito, sem uso comercial (CC BY-NC)", "CC-BY-NC-4.0"), ("Só para mim", "")] + (["", "CC0-1.0", "CC-BY-4.0", "CC-BY-NC-4.0"].contains(pack.license) ? [] : [(pack.license, pack.license)]), pack.license) { [weak self] in self?.pack.license = $0; self?.dirty = true }
             text("Use só imagens que você pode compartilhar. Personagens, marcas e fotos de outras pessoas não entram na galeria.", 11.5, 0.55)
-            row([GlassButton("Salvar e usar", icon: "checkmark", main: true, size: 12.5) { [weak self] in self?.save(use: true) }, GlassButton("Exportar…", icon: "square.and.arrow.up", size: 12.5) { [weak self] in self?.export() }])
+            row([GlassButton("Salvar e usar", icon: "checkmark", main: true, size: 12.5) { [weak self] in self?.save(use: true) }, GlassButton("Exportar", icon: "square.and.arrow.up", size: 12.5) { [weak self] in self?.export() }])
         }
         page.frame = CGRect(x: 0, y: 0, width: w, height: y + 10); side.contentView.scroll(to: at); side.reflectScrolledClipView(side.contentView)
     }

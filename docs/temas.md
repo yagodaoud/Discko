@@ -10,7 +10,7 @@ Um tema é **uma foto e uma lista de posições**. Nunca tem programa dentro. É
 
 ## O que está pronto no Mac
 
-- **Editor** em Visual › Tema › Criar tema…, com três passos: Foto, Peças e Pronto. A sala de verdade aparece embaixo das alças e muda durante o arrasto.
+- **Editor** em Visual › Tema › Criar tema, com três passos: Foto, Peças e Pronto. A sala de verdade aparece embaixo das alças e muda durante o arrasto.
 - **Encaixe do disco.** A pessoa veste um contorno na borda do vinil (dois lados, alto e base) e põe um ponto no pino. O app tira daí a câmera inteira, e a conta é exata. Se a foto tem vinil e papéis brancos, o app acha as bordas sozinho e a pessoa só confere.
 - **Foto sem toca-discos também serve.** O app pinta o vinil, a base do braço e as capas.
 - **Salvar, exportar, abrir, instalar.** Um `.disckotheme` abre com dois cliques. Antes de instalar aparecem nome, autor e licença.

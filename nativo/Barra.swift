@@ -264,7 +264,11 @@ final class ThemeButton: NSButton {
         if let p = t.pack, let i = Craft.thumb(p) { dot.contents = i; dot.contentsGravity = .resizeAspectFill; dot.masksToBounds = true; dot.colors = nil }
         dot.borderWidth = 0.5; dot.borderColor = rgba(255, 255, 255, 0.3)
         let name = NSTextField(labelWithString: t.name); name.font = .systemFont(ofSize: 11, weight: on ? .semibold : .regular); name.textColor = NSColor(white: 1, alpha: on ? 1 : 0.75); name.alignment = .center; name.lineBreakMode = .byTruncatingTail
-        name.frame = CGRect(x: 0, y: 56, width: bounds.width, height: 16)
+        // nome comprido encolhe um pouco em vez de ganhar reticências; mede como se estivesse escolhido, para não mudar de tamanho
+        var pt: CGFloat = 11
+        while pt > 9 { name.font = .systemFont(ofSize: pt, weight: .semibold); if ceil(name.intrinsicContentSize.width) <= bounds.width - 2 { break }; pt -= 0.25 }
+        name.font = .systemFont(ofSize: pt, weight: on ? .semibold : .regular)
+        name.frame = CGRect(x: -4, y: 56, width: bounds.width + 8, height: 16) // a folga é do próprio campo de texto
         layer?.addSublayer(halo); layer?.addSublayer(dot); addSubview(name)
     }
     override var isFlipped: Bool { true }

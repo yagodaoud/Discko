@@ -66,10 +66,10 @@ final class Panel: NSView {
         for (i, t) in Theme.shown.enumerated() {
             let b = ThemeButton(frame: CGRect(x: 6 + CGFloat(i % 4) * tw, y: cy + CGFloat(i / 4) * 76, width: tw, height: 76)), a = app.view.palette, pair = t.id == "capa" && a != nil ? [a!.light.cgColor, a!.room.cgColor] : t.swatch.map { hex($0) }
             b.set(t, pair, on: t.id == app.scene) { [weak self] in p.set(t.id, forKey: "scene"); app.configure(); self?.fill() }; card.addSubview(b)
-            if t.pack != nil { b.menu = Choices([("Editar tema…", { app.editTheme(t.id) }), ("Mover para o Lixo", { app.removeTheme(t.id) })]) }
+            if t.pack != nil { b.menu = Choices([("Editar tema", { app.editTheme(t.id) }), ("Mover para o Lixo", { app.removeTheme(t.id) })]) }
         }
         cy += CGFloat((Theme.shown.count + 3) / 4) * 76 + 4
-        let make = GlassButton("Criar tema…", icon: "paintbrush", size: 12) { app.newTheme() }, get = GlassButton("Abrir tema…", size: 12) { app.openTheme() }
+        let make = GlassButton("Criar tema", icon: "paintbrush", size: 12) { app.newTheme() }, get = GlassButton("Abrir tema", size: 12) { app.openTheme() }
         make.frame.origin = CGPoint(x: 14, y: cy + 2); get.frame.origin = CGPoint(x: make.frame.maxX + 8, y: cy + 2); card.addSubview(make); card.addSubview(get); cy += 44
         for (n, why) in Craft.broken.prefix(3) { let l = words("\(n): \(why)", 11, .regular, 0.6, wrap: cw - 28); l.frame.origin = CGPoint(x: 14, y: cy); card.addSubview(l); cy += l.frame.height + 8 }
         slide("Força da cor", CGFloat(taste.tint - 15) / 85, { "\(percent(15, $0))%" }, live: false) { p.set(percent(15, $0), forKey: "forcaCor"); app.configure() }

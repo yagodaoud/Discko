@@ -83,7 +83,7 @@ func tr(_ s: String, _ values: Any...) -> String {
 extension Tongue {
     static let themes: [String: String] = [
         // menus
-        "Criar tema…": "Create Theme…", "Abrir tema…": "Open Theme…", "Editar tema…": "Edit Theme…", "Mover para o Lixo": "Move to Trash", "Mover o tema “%@” para o Lixo?": "Move the theme “%@” to the Trash?", "Cancelar": "Cancel",
+        "Criar tema": "Create Theme", "Abrir tema": "Open Theme", "Editar tema": "Edit Theme", "Mover para o Lixo": "Move to Trash", "Mover o tema “%@” para o Lixo?": "Move the theme “%@” to the Trash?", "Cancelar": "Cancel",
         "Escolha um arquivo .disckotheme ou a pasta de um tema.": "Choose a .disckotheme file or a theme folder.", "Instalar o tema “%@”?": "Install the theme “%@”?", "Por %@": "By %@", "Sem autor": "No author", "Sem licença informada": "No license given",
         "Troca o tema “%@”, que você já tem.": "Replaces the theme “%@” you already have.", "Instalar e usar": "Install and Use", "Abrir no editor": "Open in Editor", "Esse tema não pôde ser aberto": "This theme could not be opened",
         // peças
@@ -97,11 +97,11 @@ extension Tongue {
         "Contorne o que passa na frente do disco ou da capa, como uma planta. Clique para marcar os pontos e volte ao primeiro para fechar.": "Outline whatever sits in front of the record or the cover, like a plant. Click to add points and go back to the first one to close.",
         // editor
         "Editor de temas": "Theme Editor", "Nome da música": "Song title", "Álbum": "Album", "1. Foto": "1. Photo", "2. Peças": "2. Parts", "3. Pronto": "3. Finish", "Deitada": "Wide", "Em pé": "Tall",
-        "Arraste uma foto para cá": "Drag a photo here", "Escolher foto…": "Choose Photo…", "Partir de uma cena do Discko…": "Start from a Discko scene…",
+        "Arraste uma foto para cá": "Drag a photo here", "Escolher foto": "Choose Photo", "Partir de uma cena do Discko…": "Start from a Discko scene…",
         "Traga a foto de qualquer lugar. Ela pode já ter um toca-discos e capas em branco, ou não ter nada disso: o que faltar o app pinta.": "Bring a photo of any place. It may already have a turntable and blank covers, or none of that: the app paints whatever is missing.",
         "Para janelas em pé, traga também uma foto em pé. Sem ela, o app recorta a deitada.": "For tall windows, bring a tall photo too. Without one, the app crops the wide photo.",
         "GERAR COM IA": "MAKE IT WITH AI", "Descreva o lugar. O pedido completo sai pronto para colar na ferramenta de imagem que você usa.": "Describe the place. You get a full prompt, ready to paste into the image tool you use.",
-        "Sua ideia": "Your idea", "Pedido": "Prompt", "Copiar pedido": "Copy Prompt", "Salvar molde…": "Save Guide…", "Vou anexar o molde": "I will attach the guide",
+        "Sua ideia": "Your idea", "Pedido": "Prompt", "Copiar pedido": "Copy Prompt", "Salvar molde": "Save Guide", "Vou anexar o molde": "I will attach the guide",
         "O molde é um desenho com cada peça no lugar certo. Anexado ao pedido, a foto já sai quase encaixada.": "The guide is a drawing with every part in its place. Attach it to the prompt and the photo comes out almost aligned.",
         "Pedido copiado. Cole na ferramenta de imagem.": "Prompt copied. Paste it into your image tool.", "Copiar pedido para consertar": "Copy a Prompt to Fix This",
         "A foto já tem um vinil": "The photo already has a record", "A foto já tem a base do braço": "The photo already has the arm base", "Há um papel branco aqui": "There is a white card here", "Há papéis brancos aqui": "There are white cards here",
@@ -111,7 +111,7 @@ extension Tongue {
         "Nome do tema": "Theme name", "Seu nome ou apelido": "Your name or nickname", "Seu site (https://…)": "Your site (https://…)", "COMO A FOTO FOI FEITA": "HOW THE PICTURE WAS MADE", "Gerada por IA": "Made with AI", "Fotografia minha": "My own photograph", "Desenho": "Drawing", "Imagem 3D": "3D render", "Mistura": "Mixed",
         "LICENÇA": "LICENSE", "Livre, sem crédito (CC0)": "Free, no credit (CC0)", "Livre, com crédito (CC BY)": "Free, with credit (CC BY)", "Com crédito, sem uso comercial (CC BY-NC)": "With credit, non-commercial (CC BY-NC)", "Só para mim": "Just for me",
         "Use só imagens que você pode compartilhar. Personagens, marcas e fotos de outras pessoas não entram na galeria.": "Only use images you are allowed to share. Characters, brands and other people’s photos can’t go in the gallery.",
-        "Salvar e usar": "Save and Use", "Exportar…": "Export…", "Salvar": "Save", "Não salvar": "Don’t Save", "Salvar o tema antes de fechar?": "Save the theme before closing?", "Tema salvo.": "Theme saved.", "Pronto. Mande esse arquivo para quem quiser usar o tema.": "Done. Send this file to anyone who wants the theme.",
+        "Salvar e usar": "Save and Use", "Exportar": "Export", "Salvar": "Save", "Não salvar": "Don’t Save", "Salvar o tema antes de fechar?": "Save the theme before closing?", "Tema salvo.": "Theme saved.", "Pronto. Mande esse arquivo para quem quiser usar o tema.": "Done. Send this file to anyone who wants the theme.",
         "Encontrei o disco e encaixei as peças. Confira cada uma.": "I found the record and fitted the parts. Check each one.", "Não vi um toca-discos nesta foto, então o app pinta o disco. Arraste cada peça para o lugar.": "I found no turntable in this photo, so the app paints the record. Drag each part into place.",
         "Foto trocada. As marcas ficaram onde estavam.": "Photo replaced. The marks stayed where they were.", "Encaixado. Confira de perto e ajuste se precisar.": "Fitted. Look closely and adjust if needed.", "Não achei a borda na foto. Chegue mais perto com as alças e tente de novo.": "I couldn’t find the edge in the photo. Move the handles closer and try again.",
         "A pasta do tema mudou. Já estou mostrando a versão nova.": "The theme folder changed. This is the new version.", "Escolha uma foto primeiro.": "Choose a photo first.", "Dê um nome ao tema.": "Give the theme a name.", "Essa foto é comprida demais. Use uma de até três vezes e meia.": "This photo is too long. Use one no more than three and a half times as long as it is wide.",

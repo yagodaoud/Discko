@@ -38,6 +38,12 @@ enum Trial {
                     if l.blank { print("capa", s.hug(l.sleeve) as Any); l.sleeve = s.hug(l.sleeve) ?? l.sleeve }; if l.shelfBlank { l.shelf = l.shelf.map { q in let n = s.hug(q); print("prateleira", n as Any); return n ?? q } }; p[keyPath: w] = l.tidy }
                 try Pack.write(p.bundle { try Pack.slurp(u.appendingPathComponent($0), Zip.each, $0)! }, to: URL(fileURLWithPath: a[3])); return 0
             } catch { print(error.localizedDescription); return 1 }
+        case "--theme-whole" where a.count == 4: // Discko --theme-whole pasta saida : completa a foto 16:9 até a tela do MacBook
+            do {
+                var p = try Pack(folder: URL(fileURLWithPath: a[2])); guard var l = p.wide, let i = Picture.open(URL(fileURLWithPath: a[2]).appendingPathComponent(l.image)), let (n, c) = l.whole(i) else { print("nada a fazer"); return 1 }
+                l = n; l.image = "wide.jpg"; p.wide = l.tidy; let j = try Picture.jpeg(c), u = URL(fileURLWithPath: a[2])
+                try Pack.write(p.bundle { $0 == "wide.jpg" ? j : try Pack.slurp(u.appendingPathComponent($0), Zip.each, $0)! }, to: URL(fileURLWithPath: a[3])); return 0
+            } catch { print(error.localizedDescription); return 1 }
         case "--theme-fit": return fit()
         case "--theme-proof": return proof()
         default: return nil
@@ -102,7 +108,7 @@ final class StudioShot: NSObject, NSApplicationDelegate {
             after(1.5) {
                 s.show(step: Int(a[4])!, part: Part(rawValue: a[5]) ?? .record)
                 for (i, d) in a.dropFirst(6).prefix(while: { !$0.hasPrefix("-") }).enumerated() { after(Double(i) * 0.4 + 0.3) {
-                    if d == "snap" { return s.snap() }; if d == "paste" { let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: s.win.windowNumber, context: nil, characters: "v", charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9)!; print("colou", s.win.performKeyEquivalent(with: e), s.now != nil); return }; if d.hasPrefix("board:") { Studio.board.clearContents(); Studio.board.setData(try! Data(contentsOf: URL(fileURLWithPath: String(d.dropFirst(6)))), forType: .png); return }; if d.hasPrefix("ink:") { s.change(keep: true) { $0.pack.ink = Int(d.dropFirst(4), radix: 16) }; return }; if d.hasPrefix("step:") { return s.go(Int(d.dropFirst(5))!) }; if d == "undo" { return s.undo(true) }; if d == "draw" { s.drawing = []; return }
+                    if d == "snap" { return s.snap() }; if d == "whole" { return s.whole() }; if d == "undo" { return s.undo(true) }; if d.hasPrefix("look:") { return s.look(Int(d.dropFirst(5))!) }; if d == "tab" { return s.tabs() }; if d == "paste" { let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: s.win.windowNumber, context: nil, characters: "v", charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9)!; print("colou", s.win.performKeyEquivalent(with: e), s.now != nil); return }; if d.hasPrefix("board:") { Studio.board.clearContents(); Studio.board.setData(try! Data(contentsOf: URL(fileURLWithPath: String(d.dropFirst(6)))), forType: .png); return }; if d.hasPrefix("ink:") { s.change(keep: true) { $0.pack.ink = Int(d.dropFirst(4), radix: 16) }; return }; if d.hasPrefix("step:") { return s.go(Int(d.dropFirst(5))!) }; if d == "undo" { return s.undo(true) }; if d == "draw" { s.drawing = []; return }
                     if d.hasPrefix("save:") { s.pack.name = String(d.dropFirst(5)); print("salvou", s.save(use: false), s.pack.id); return }
                     let p = d.split(separator: ">").map { $0.split(separator: ",").map { Double($0)! } }; for (j, x) in p.enumerated() { s.poke(x[0], x[1], j == 0 ? .leftMouseDown : .leftMouseDragged) }; let e = p.last!; s.poke(e[0], e[1], .leftMouseUp)
                 } }
@@ -119,6 +125,12 @@ final class StudioShot: NSObject, NSApplicationDelegate {
     }
 }
 extension Studio {
+    /// Aperta Tab a partir do primeiro campo e diz por onde passou.
+    func tabs() {
+        func all(_ v: NSView) -> [NSTextField] { v.subviews.flatMap { all($0) } + ((v as? NSTextField)?.isEditable == true ? [v as! NSTextField] : []) }
+        guard let f = win.contentView.flatMap({ all($0).first { $0.tag == 1 } }) else { return print("sem campos") }; win.makeFirstResponder(f); var way = [f.tag]
+        for _ in 0..<3 { (win.firstResponder as? NSTextView)?.insertTab(nil); way.append(((win.firstResponder as? NSTextView)?.delegate as? NSTextField)?.tag ?? -1) }; print("tab", way)
+    }
     func show(step n: Int, part p: Part) { go(n); part = p }
     func poke(_ x: Double, _ y: Double, _ t: NSEvent.EventType) {
         guard let l = now, let m = win.contentView.flatMap({ find($0) }) else { return }; let k = m.bounds.width / l.W, p = m.convert(CGPoint(x: x * k, y: y * k), to: nil)

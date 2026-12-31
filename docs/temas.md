@@ -18,6 +18,7 @@ Um tema é **uma foto e uma lista de posições**. Nunca tem programa dentro. É
 - **Recarrega sozinho** quando a foto ou o `theme.json` muda na pasta. Testado com o editor aberto; a sala usa o mesmo mecanismo, mas ainda não foi testada assim.
 - **Dois temas já vêm no app**: Casa na árvore e Nave, em `nativo/temas`. Não dá para mudá-los, mas dá para editar uma cópia.
 - **Cor da letra** escolhida por tema.
+- **Foto inteira.** Foto 16:9 perderia os lados num MacBook (1,54). O editor completa em cima e embaixo, esticando só a faixa vazia da borda; num monitor 16:9 o acréscimo fica de fora. Embaixo da foto dá para ver a sala em MacBook e Monitor.
 - **Marcas de cor.** O pedido manda a IA pintar as capas de rosa `#FF00FF`, o disco de verde `#00FF00` e a base do braço de azul `#0000FF`, sempre chapados. O app acha as marcas, encaixa cada peça (com quantas capas houver na prateleira) e apaga a cor.
 - **Pedidos para IA.** A pessoa escreve a ideia, escolhe quantas capas quer na prateleira e copia o pedido e o molde, um desenho com cada peça no lugar. O app não chama nenhuma IA e não guarda chave.
 

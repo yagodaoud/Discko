@@ -138,14 +138,14 @@ final class Wall: CALayer {
     }
     private func make(_ k: Int) {
         let p = NSMutableParagraphStyle(); p.lineHeightMultiple = 0.98
-        let t = verses[k].text.isEmpty ? "♪" : verses[k].text, m = size * 0.5
+        let t = verses[k].text.isEmpty ? "♪" : verses[k].text, m = size * 0.9 // folga para a sombra terminar antes da borda
         let s = NSAttributedString(string: t, attributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: NSColor(cgColor: ink)!, .paragraphStyle: p, .kern: -0.012 * size])
         let o: NSString.DrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
         let h = min(ceil(s.boundingRect(with: CGSize(width: bounds.width, height: 1e4), options: o).height), ceil(size * 2.6)), box = CGSize(width: bounds.width + 2 * m, height: h + 2 * m)
         let l = Still(); l.anchorPoint = CGPoint(x: m / box.width, y: m / box.height); l.bounds = CGRect(origin: .zero, size: box); l.opacity = 0
         l.contents = sheet(Int(box.width * sc), Int(box.height * sc)) { c in
             c.scaleBy(x: self.sc, y: self.sc)
-            if self.halo.alpha > 0 { c.setShadow(offset: .zero, blur: m * 0.8 * self.sc, color: self.halo) }
+            if self.halo.alpha > 0 { c.setShadow(offset: .zero, blur: self.size * 0.4 * self.sc, color: self.halo) }
             let old = NSGraphicsContext.current; NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
             s.draw(with: CGRect(x: m, y: m, width: self.bounds.width, height: h), options: o); NSGraphicsContext.current = old
         }

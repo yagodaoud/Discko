@@ -14,7 +14,13 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
     let win: NSWindow, stage = SceneView(frame: CGRect(x: 0, y: 0, width: 800, height: 450))
     private let marks = Marks(), floor = Floor(), side = NSScrollView(), page = Floor(), hello = Hello(), toast = Toast()
     var pack: Pack, tall = false
-    var part = Part.record { didSet { if part != oldValue { drawing = nil; marks.pick = nil; marks.stir(); fill() } } }
+    /// Ver a sala no formato de outra tela: a foto inteira, um MacBook ou um monitor. Só na foto as peças têm alças.
+    private lazy var looks = Slide(["Foto", "MacBook", "Monitor"].map { tr($0) }, 264) { [weak self] in self?.look($0) }
+    private var view = 0
+    func look(_ n: Int) {
+        view = n; looks.go(n); marks.isHidden = now == nil || n > 0; if !Studio.still { let f = CATransition(); f.type = .fade; f.duration = 0.3; floor.layer?.add(f, forKey: "tela") }; place()
+    }
+    var part = Part.record { didSet { if view > 0 { look(0) }; if part != oldValue { drawing = nil; marks.pick = nil; marks.stir(); fill() } } }
     /// As imagens que ainda não foram para o disco.
     private var fresh: [String: Data] = [:], order = Order(), dirty = false, more = false, copied = Set<Int>(), watch: Watch?, looked = ""
     /// A perspectiva ainda é a que o app calculou: ela segue o contorno.
@@ -39,8 +45,8 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
         super.init()
         win.title = tr("Editor de temas"); win.isReleasedWhenClosed = false; win.delegate = self; win.minSize = CGSize(width: 900, height: 560); win.appearance = NSAppearance(named: .darkAqua); win.titlebarAppearsTransparent = true; win.backgroundColor = NSColor(srgbRed: 0.09, green: 0.08, blue: 0.075, alpha: 1)
         let root = Floor(); win.contentView = root; root.act = { [weak self] in self?.place() }
-        stage.demo = true; marks.studio = self; floor.addSubview(stage); floor.addSubview(marks); floor.addSubview(hello); hello.pick = { [weak self] in self?.choose() }
-        side.documentView = page; side.drawsBackground = false; side.hasVerticalScroller = true; side.autohidesScrollers = true; side.scrollerStyle = .overlay; side.automaticallyAdjustsContentInsets = false
+        stage.demo = true; marks.studio = self; floor.addSubview(stage); floor.addSubview(marks); floor.addSubview(looks); looks.go(0); floor.wantsLayer = true; floor.addSubview(hello); hello.pick = { [weak self] in self?.choose() }
+        side.documentView = page; side.drawsBackground = false; side.hasVerticalScroller = false; side.automaticallyAdjustsContentInsets = false
         for v in [floor, side, toast] as [NSView] { root.addSubview(v) }
         root.keys = { [weak self] e in self?.key(e) ?? false }
         floor.drop = { [weak self] in self?.take($0) }; floor.registerForDraggedTypes([.fileURL, .png, .tiff, Floor.jpeg])
@@ -75,7 +81,7 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
         }
     }
     private func draw(keep: Bool) {
-        let none = now == nil || pack.pics[now!.image] == nil; if !keep, !none, !Studio.still { let f = CATransition(); f.type = .fade; f.duration = 0.35; stage.layer?.add(f, forKey: "troca") }; stage.isHidden = none; marks.isHidden = none; hello.isHidden = !none; guard !none else { return }
+        let none = now == nil || pack.pics[now!.image] == nil; if !keep, !none, !Studio.still { let f = CATransition(); f.type = .fade; f.duration = 0.35; stage.layer?.add(f, forKey: "troca") }; stage.isHidden = none; marks.isHidden = none || view > 0; hello.isHidden = !none; guard !none else { return }
         var p = pack; p.id = Studio.draft; Craft.draft = Theme(p)
         stage.configure(scene: "tema:" + Studio.draft, choice: "", crackle: false, full: true, displays: []); stage.refresh(keep: keep)
     }
@@ -90,6 +96,7 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
     func undo(_ back: Bool) {
         guard let p = back ? past.popLast() : future.popLast() else { return }
         if back { future.append(pack) } else { past.append(pack) }
+        for (n, i) in p.pics where pack.pics[n] !== i { fresh[n] = try? Picture.jpeg(i) } // a foto volta junto com as peças
         pack = p; dirty = true; if now == nil { tall.toggle() }; marks.pick = nil; drawing = nil; place(); fill(); stageUp(keep: false)
     }
     /// Uma peça mexida nas marcas: só vale se o tema continuar válido.
@@ -109,14 +116,21 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
             remember(); tall = z.height > z.width; let name = tall ? "tall.jpg" : "wide.jpg"; fresh[name] = j; pack.pics[name] = i
             let old = now, start = Layout.fresh(z); var l = start; let seen = l.read(i)
             if let c = seen?.image { fresh[name] = try Picture.jpeg(c); pack.pics[name] = c } // as cores já fizeram o trabalho delas: a foto fica limpa
-            if seen == nil, var o = old, abs(o.H / o.W / (z.height / z.width) - 1) < 0.015 { o.image = name; now = o; say(tr("Foto trocada.")) } // outra tentativa da mesma cena
+            var o0 = old; if let h = old?.H, !tall, abs(h - Layout.screen) < 3, z.height / z.width < 0.6 { let was = 2720 * z.height / z.width; o0?.shift(((was - h) * Layout.above).rounded()); o0?.H = was } // a anterior já estava completada
+            if seen == nil, var o = o0, abs(o.H / o.W / (z.height / z.width) - 1) < 0.015 { o.image = name; now = o; say(tr("Foto trocada.")) } // outra tentativa da mesma cena
             else {
                 if !l.sane { l = start; l.disc.painted = true; l.post = true; l.blank = false; l.shelfBlank = false }
                 now = l; if seen?.record == nil { guessed.insert(tall) }; if pack.wide == nil || pack.tall == nil { dress(pack.pics[name] ?? i) }
                 marks.glide(from: start); say(seen != nil ? tr("Tudo no lugar.") : l.disc.painted ? tr("Sem toca-discos na foto: o app pinta um.") : tr("Encaixei o que achei. Confira."))
             }
+            if let (l, c) = now.flatMap({ l in pack.pics[name].flatMap { l.whole($0) } }) { fresh[name] = try Picture.jpeg(c); pack.pics[name] = c; now = l }
             pack.source = pack.source.isEmpty ? "ai" : pack.source; dirty = true; win.isDocumentEdited = true; step = 1; place(); fill(); stageUp(keep: false)
         } catch { say(error.localizedDescription, bad: true) }
+    }
+    /// Um tema antigo, com a foto 16:9: completa em cima e embaixo.
+    func whole() {
+        guard let l = now, let (n, c) = pack.pics[l.image].flatMap({ l.whole($0) }), let j = try? Picture.jpeg(c) else { return }
+        change(keep: false, refill: true) { s in var n = n; n.image = "wide.jpg"; s.fresh["wide.jpg"] = j; s.pack.pics["wide.jpg"] = c; s.now = n; s.place() }
     }
     /// As cores e a hora do dia saem da própria foto.
     private func dress(_ i: CGImage) {
@@ -192,10 +206,13 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
         guard let root = win.contentView else { return }
         let b = root.bounds, w = Studio.width, m: CGFloat = 18
         side.frame = CGRect(x: b.maxX - w, y: 32, width: w, height: b.height - 32)
-        floor.frame = CGRect(x: m, y: 32, width: b.width - w - m, height: b.height - 32 - m); let f = floor.bounds
-        hello.frame = f; floor.dashed = now == nil; toast.seat(in: floor.frame)
+        floor.frame = CGRect(x: m, y: 32, width: b.width - w - m, height: b.height - 32 - m); var f = floor.bounds
+        hello.frame = f; looks.isHidden = now == nil || tall; if tall, view > 0 { view = 0; looks.go(0); marks.isHidden = false }
+        looks.frame.origin = CGPoint(x: ((f.width - looks.frame.width) / 2).rounded(), y: floor.isFlipped ? f.height - 34 : 0); if !looks.isHidden { f.size.height -= 48; if !floor.isFlipped { f.origin.y = 48 } }
+        floor.dashed = now == nil; toast.seat(in: floor.frame)
         guard let l = now else { return }
-        let k = min(f.width / l.W, f.height / l.H), r = CGRect(x: ((f.width - l.W * k) / 2).rounded(), y: ((f.height - l.H * k) / 2).rounded(), width: (l.W * k).rounded(), height: (l.H * k).rounded())
+        let z = view == 0 ? l.size : view == 1 ? CGSize(width: 1512, height: 982) : CGSize(width: 1920, height: 1080), k = min(f.width / z.width, f.height / z.height)
+        let r = CGRect(x: f.minX + ((f.width - z.width * k) / 2).rounded(), y: f.minY + ((f.height - z.height * k) / 2).rounded(), width: (z.width * k).rounded(), height: (z.height * k).rounded())
         if stage.frame != r { stage.frame = r; marks.frame = r; stage.needsLayout = true; marks.needsDisplay = true }
     }
 
@@ -210,7 +227,8 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
         let at = side.contentView.bounds.origin, w = Studio.width, m: CGFloat = 20, cw = w - 2 * m
         var was: [String: CGRect] = [:]; for v in page.subviews { if let n = v.identifier?.rawValue { was[n] = v.frame } }; let first = page.subviews.isEmpty
         page.subviews.forEach { $0.removeFromSuperview() }
-        var y: CGFloat = 6, order = 0
+        var y: CGFloat = 6, order = 0, inputs: [NSTextField] = []
+        defer { for (i, f) in inputs.enumerated() { f.nextKeyView = inputs[(i + 1) % inputs.count] } } // Tab passa de um campo para o outro
         /// `id` diz quem é a peça: a mesma desliza, a nova aparece.
         func set(_ v: NSView, _ id: String, _ p: CGPoint) {
             v.identifier = .init(id); v.wantsLayer = true; v.frame.origin = p; page.addSubview(v); guard !first, !Studio.still, let l = v.layer else { return }
@@ -228,7 +246,7 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
         func flip(_ t: String, _ on: Bool, _ act: @escaping (Bool) -> Void) { let v = keep("f:\(tall)" + t) { Toggle(t, on, act) }; v.set(on); row(t, v, "f:" + t) }
         func slide(_ id: String, _ l: [String], _ on: Int, _ gap: CGFloat = 14, _ act: @escaping (Int) -> Void) { let v = keep(id) { Slide(l.map { tr($0) }, cw, act) }; v.go(on); add(v, id, gap) }
         func buttons(_ l: [(String, GlassButton)], _ gap: CGFloat = 14) { var x = m, h: CGFloat = 0; for (id, v) in l { set(v, id, CGPoint(x: x, y: y)); x = v.frame.maxX + 8; h = max(h, v.frame.height) }; y += h + gap }
-        func field(_ hint: String, _ v: String, _ tag: Int) { let f = keep("c:" + hint) { Field(tr(hint), cw, tag, self) }; f.text = v; add(f, "c:" + hint, 8) }
+        func field(_ hint: String, _ v: String, _ tag: Int) { let f = keep("c:" + hint) { Field(tr(hint), cw, tag, self) }; f.text = v; add(f, "c:" + hint, 8); inputs.append(f.f) }
         func menu(_ id: String, _ l: [(String, String)], _ on: String, _ act: @escaping (String) -> Void) { add(Pick(l.map { (tr($0.0), $0.1) }, on, cw, act), id, 8) }
         func count(_ n: Int, _ act: @escaping (Int) -> Void) -> Step { let v = keep("step\(step)") { Step(act) }; v.show(n); return v }
 
@@ -242,7 +260,8 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
                 v.show((t ? pack.tall : pack.wide).flatMap { pack.pics[$0.image] }, on: now != nil && tall == t); set(v, "foto\(t)", CGPoint(x: x, y: y)); x = v.frame.maxX + 12
             }
             y += 128
-            buttons([("colar", keep("colar") { GlassButton("Colar foto  ⌘V", icon: "doc.on.clipboard", main: true, size: 12.5) { [weak self] in guard let self else { return }; if !paste() { say(tr("Copie uma imagem primeiro."), bad: true) } } }), ("arquivo", keep("arquivo") { GlassButton("Arquivo", size: 12.5) { [weak self] in self?.choose() } })], 28) }
+            buttons([("colar", keep("colar") { GlassButton("Colar foto  ⌘V", icon: "doc.on.clipboard", main: true, size: 12.5) { [weak self] in guard let self else { return }; if !paste() { say(tr("Copie uma imagem primeiro."), bad: true) } } }), ("arquivo", keep("arquivo") { GlassButton("Arquivo", size: 12.5) { [weak self] in self?.choose() } })], now?.short == true ? 10 : 28)
+                if now?.short == true { buttons([("inteira", keep("inteira") { GlassButton("Mostrar a foto inteira", icon: "arrow.up.and.down", size: 12.5) { [weak self] in self?.whole() } })], 4); text("Sua foto é mais larga que a tela do MacBook. O app completa em cima e embaixo.", 11.5, 0.5, 28) } }
             text("Criar com IA", 17, 0.95, 10, .semibold)
             let a = keep("ideia") { Idea(cw, self) }; a.view.string = self.order.idea; add(a, "ideia", 10)
             slide("ordem", ["Deitada", "Em pé"], self.order.tall ? 1 : 0, 10) { [weak self] in guard let self else { return }; self.order.tall = $0 == 1; self.order.count = $0 == 1 ? min(3, self.order.count) : max(4, self.order.count); copied = []; fill() }
@@ -683,7 +702,7 @@ private final class Beat: NSView {
 }
 
 private final class Field: NSView {
-    private let f = NSTextField(string: "")
+    let f = NSTextField(string: "")
     var text: String { get { f.stringValue } set { if f.stringValue != newValue { f.stringValue = newValue } } }
     init(_ hint: String, _ w: CGFloat, _ tag: Int, _ to: NSTextFieldDelegate) {
         super.init(frame: CGRect(x: 0, y: 0, width: w, height: 38)); wantsLayer = true; layer?.cornerRadius = 12; layer?.backgroundColor = rgba(255, 255, 255, 0.07)
@@ -697,7 +716,7 @@ private final class Idea: NSView {
     override var isFlipped: Bool { true }
     init(_ w: CGFloat, _ to: NSTextViewDelegate) {
         view = box.documentView as! NSTextView; super.init(frame: CGRect(x: 0, y: 0, width: w, height: 66)); wantsLayer = true; layer?.cornerRadius = 12; layer?.backgroundColor = rgba(255, 255, 255, 0.07)
-        box.frame = bounds; box.drawsBackground = false; box.scrollerStyle = .overlay; box.autohidesScrollers = true; view.drawsBackground = false; view.isRichText = false; view.font = .systemFont(ofSize: 13.5); view.textColor = NSColor(white: 1, alpha: 0.95); view.insertionPointColor = .white; view.textContainerInset = CGSize(width: 8, height: 10); view.delegate = to; view.setAccessibilityLabel(tr("Sua ideia")); addSubview(box)
+        box.frame = bounds; box.drawsBackground = false; box.hasVerticalScroller = false; view.drawsBackground = false; view.isRichText = false; view.font = .systemFont(ofSize: 13.5); view.textColor = NSColor(white: 1, alpha: 0.95); view.insertionPointColor = .white; view.textContainerInset = CGSize(width: 8, height: 10); view.delegate = to; view.setAccessibilityLabel(tr("Sua ideia")); addSubview(box)
     }
     required init?(coder: NSCoder) { nil }
     override func draw(_ r: NSRect) { if view.string.isEmpty { NSAttributedString(string: tr("Um trem noturno na neve"), attributes: [.font: NSFont.systemFont(ofSize: 13.5), .foregroundColor: NSColor(white: 1, alpha: 0.35)]).draw(at: CGPoint(x: 13, y: 10)) } }

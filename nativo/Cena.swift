@@ -262,7 +262,7 @@ final class SceneView: NSView {
         let (k, o) = fit(bounds.size, c)
         let crop = CGRect(x: o.x * scale, y: o.y * scale, width: c.W * k * scale, height: c.H * k * scale)
         guard let p = keep && plate != nil ? plate : Plate(c, look.photo, wash, taste.decor, w: Int((bounds.width * scale).rounded()), h: Int((bounds.height * scale).rounded()), crop: crop) else { return }
-        let turned = c.name != cam.name || painter == nil || keep; writtenOf = ""
+        let turned = c.name != cam.name || c.H != cam.H || painter == nil || keep; writtenOf = ""
         cam = c; plate = p; baked = bounds.size; bakedScale = scale; bakedScene = scene
         let paint = Painter(cam: c, plate: p, k: k, origin: o, scale: scale, scene: look.photo, bright: taste.decor.bright); painter = paint
         stage.setAffineTransform(.identity); stage.anchorPoint = .zero; stage.position = .zero; stage.bounds = bounds

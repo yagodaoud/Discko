@@ -98,6 +98,8 @@ extension Tongue {
         // editor
         "Editor de temas": "Theme Editor", "Nome da música": "Song title", "Álbum": "Album", "Deitada": "Wide", "Em pé": "Tall",
         "Partir de uma cena do Discko": "Start from a Discko scene",
+        "Mostrar a foto inteira": "Show the Whole Photo",
+        "Sua foto é mais larga que a tela do MacBook. O app completa em cima e embaixo.": "Your photo is wider than a MacBook screen. The app fills in the top and bottom.",
         
         
         

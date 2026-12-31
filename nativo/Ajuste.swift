@@ -1,5 +1,35 @@
 import AppKit
 
+// MARK: - Foto inteira: as telas de notebook são mais quadradas que 16:9, e a foto perderia os lados
+
+extension Layout {
+    /// A altura que cabe inteira nos MacBooks (1,54). Num monitor 16:9 o que sobra é só o acréscimo, e aparece a foto original.
+    static let screen: CGFloat = 1770
+    /// Quanto do acréscimo vai para cima: a mesma conta que a sala faz ao cortar, e assim o monitor mostra a foto como ela era.
+    static let above: CGFloat = 0.62
+    var short: Bool { !tall && mask == nil && H < 1700 && H >= 1100 }
+    mutating func shift(_ y: CGFloat) {
+        func m(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x, y: p.y + y) }
+        disc.cy += y; disc.pin = disc.pin?.offsetBy(dx: 0, dy: y); arm = arm.map(m); light = light.map(m); sleeve = sleeve.map(m); shelf = shelf.map { $0.map(m) }; lyrics = lyrics?.offsetBy(dx: 0, dy: y); front = front.map { $0.map(m) }
+        cut = cut.map { Stroke(kind: $0.kind, to: m($0.to), by: $0.kind == "Q" ? m($0.by) : $0.by) }
+    }
+    /// Completa em cima e embaixo esticando só a faixa vazia da borda (teto, parede, tampo). Nenhuma peça muda de forma.
+    func whole(_ i: CGImage) -> (Layout, CGImage)? {
+        guard short else { return nil }
+        let k = CGFloat(i.width) / W, add = ((Self.screen - H) * Self.above * k).rounded(), under = ((Self.screen - H) * k).rounded() - add, w = CGFloat(i.width), h = CGFloat(i.height)
+        let all = (shelf.flatMap { $0 } + sleeve + front.flatMap { $0 }).map(\.y) + (light.map { [$0.y - W * 0.04, $0.y + W * 0.04] } ?? []), low = max(all.max() ?? 0, disc.cy + disc.b)
+        let top = (max(24, min(90, (all.min() ?? H) - 12)) * k).rounded(), end = (max(24, min(90, H - low - 12)) * k).rounded()
+        guard let out = bitmap(i.width, i.height + Int(add + under), { g in
+            g.interpolationQuality = .high
+            // cada faixa entra um pouco na vizinha para a emenda não abrir
+            for (y, n, to, tall) in [(0, top, 0, top + add), (h - end, end, h + add - end, end + under), (top, h - top - end, top + add, h - top - end)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+                if let c = i.cropping(to: CGRect(x: 0, y: y, width: w, height: n)) { g.put(c, CGRect(x: 0, y: to, width: w, height: tall)) }
+            }
+        }) else { return nil }
+        var l = self; l.H = CGFloat(out.height) / k; l.shift(add / k); return (l, out)
+    }
+}
+
 // MARK: - O encaixe fino: a pessoa chega perto e o app encontra a borda na foto
 
 /// Claridade da foto numa cópia pequena. As contas são em pixels do tema.

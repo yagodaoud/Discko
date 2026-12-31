@@ -1,0 +1,9 @@
+{
+  "name": "Discko",
+  "description": "A cozy turntable room inside Spotify: the album spins on a record player, with synced lyrics on the wall and your recent albums on the shelf.",
+  "preview": "docs/spicetify.jpg",
+  "main": "spicetify/discko.js",
+  "readme": "spicetify/README.md",
+  "authors": [{ "name": "yagodaoud", "url": "https://github.com/yagodaoud" }],
+  "tags": ["vinyl", "turntable", "lyrics", "full screen"]
+}

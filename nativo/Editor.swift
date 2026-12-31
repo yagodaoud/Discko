@@ -198,7 +198,7 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
         case 0:
             text("Traga a foto de qualquer lugar. Ela pode já ter um toca-discos e capas em branco, ou não ter nada disso: o que faltar o app pinta.")
             row([GlassButton("Escolher foto", icon: "photo", main: true, size: 12.5) { [weak self] in self?.choose() }])
-            menu([("Partir de uma cena do Discko…", "")] + ["manha", "noite", "chuva"].map { (Theme.of($0).title, $0) }, "") { [weak self] in if !$0.isEmpty { self?.start(from: Theme.of($0)) } }
+            menu([("Partir de uma cena do Discko", "")] + ["manha", "noite", "chuva"].map { (Theme.of($0).title, $0) }, "") { [weak self] in if !$0.isEmpty { self?.start(from: Theme.of($0)) } }
             text("Para janelas em pé, traga também uma foto em pé. Sem ela, o app recorta a deitada.", 11.5, 0.55)
             title("GERAR COM IA"); text("Descreva o lugar. O pedido completo sai pronto para colar na ferramenta de imagem que você usa.")
             area(order.idea, 74, edit: true, "Sua ideia"); tabs(["Deitada", "Em pé"], order.tall ? 1 : 0) { [weak self] in self?.order.tall = $0 == 1; self?.fill() }
@@ -219,7 +219,8 @@ final class Studio: NSObject, NSWindowDelegate, NSTextFieldDelegate, NSTextViewD
                 case .cover: flip("Há um papel branco aqui", l.blank) { [weak self] v in self?.change(keep: false) { $0.now?.blank = v } }; if l.blank { snap(row: row) }
                 case .shelf: if on {
                     row([words(tr("Discos: %@", l.shelf.count), 13, .medium, 0.92), GlassButton("−", size: 12) { [weak self] in self?.count(-1) }, GlassButton("+", size: 12) { [weak self] in self?.count(1) }], 8)
-                    flip("Há papéis brancos aqui", l.shelfBlank) { [weak self] v in self?.change(keep: false) { $0.now?.shelfBlank = v } }; if l.shelfBlank { snap(row: row) } }
+                    flip("Há papéis brancos aqui", l.shelfBlank) { [weak self] v in self?.change(keep: false) { $0.now?.shelfBlank = v } }; if l.shelfBlank { snap(row: row) }
+                    flip("Capas flutuando", l.float) { [weak self] v in self?.change(keep: false) { $0.now?.float = v } } }
                 case .front: row([GlassButton(drawing == nil ? "Desenhar contorno" : "Cancelar", size: 12) { [weak self] in guard let self else { return }; drawing = drawing == nil ? [] : nil; marks.needsDisplay = true; fill() }] + (l.front.isEmpty ? [] : [GlassButton("Apagar", size: 12) { [weak self] in self?.change(refill: true) { $0.now?.front = [] } }]), 8)
                 default: break
                 }

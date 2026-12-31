@@ -25,6 +25,8 @@ struct Layout: Equatable {
     /// `blank`: a foto tem um papel branco ali, e a capa herda a luz dele.
     var sleeve: [CGPoint] = [], blank = true, cut: [Stroke] = []
     var shelf: [[CGPoint]] = [], shelfBlank = true
+    /// Sem prateleira na foto: as capas boiam de leve no ar.
+    var float = false
     var lyrics: CGRect?
     /// O que passa na frente de tudo: contornos, ou uma imagem com transparência.
     var front: [[CGPoint]] = [], mask: String?
@@ -188,7 +190,7 @@ extension Layout {
         }
         if let s = try r.object("shelf", need: false) {
             guard let l = s.j["covers"] as? [Any], l.count <= 8 else { throw Flaw("“%@” aceita até %@ itens.", "\(s.at).covers", 8) }
-            shelf = try l.enumerated().map { try corners($0.element, "\(s.at).covers[\($0.offset)]") }; shelfBlank = try s.flag("blank", true)
+            shelf = try l.enumerated().map { try corners($0.element, "\(s.at).covers[\($0.offset)]") }; shelfBlank = try s.flag("blank", true); float = try s.flag("float", false)
         }
         if r.j["lyrics"] != nil {
             let l = try Reader.list(r.j["lyrics"], 4, "\(at).lyrics").map { $0 * z }, b = CGRect(x: l[0], y: l[1], width: l[2], height: l[3])
@@ -260,7 +262,7 @@ extension Pack {
             var o: Info = ["image": l.image, "size": [n(l.W), n(l.H)], "record": r, "cover": s]
             if let a = l.arm { o["arm"] = ["base": p(a), "painted": l.post] as Info }
             if let x = l.light { o["light"] = p(x) }
-            if !l.shelf.isEmpty { o["shelf"] = ["covers": l.shelf.map { $0.map(p) }, "blank": l.shelfBlank] as Info }
+            if !l.shelf.isEmpty { var s: Info = ["covers": l.shelf.map { $0.map(p) }, "blank": l.shelfBlank]; if l.float { s["float"] = true }; o["shelf"] = s }
             if let b = l.lyrics { o["lyrics"] = [n(b.minX), n(b.minY), n(b.width), n(b.height)] }
             if !l.front.isEmpty || l.mask != nil { var f: Info = [:]; if !l.front.isEmpty { f["paths"] = l.front.map { $0.map(p) } }; if let m = l.mask { f["mask"] = m }; o["front"] = f }
             return o

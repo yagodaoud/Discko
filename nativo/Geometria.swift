@@ -79,7 +79,7 @@ extension Camera {
     struct Own {
         var file: URL?, image: CGImage?, mask: URL?, lamp: NSColor?
         var wall = CGRect.zero, cut: CGPath?, front: [[CGPoint]] = []
-        var paper = true, shelfPaper = true, vinyl = false, arm = true, post = false, light = true, steel = false
+        var paper = true, shelfPaper = true, vinyl = false, arm = true, post = false, light = true, steel = false, float = false
     }
 }
 
@@ -111,7 +111,7 @@ extension Layout {
         var c = Camera(name: name, W: W, H: H, cx: d.cx, cy: d.cy, a: d.a, b: d.b, d: d.d, k: d.k, e: d.e, k2: d.k2, hole: arm ?? d.at(1.12, -0.62, Arm.h), lamp: light ?? CGPoint(x: W * 0.15, y: H * 0.5),
                        pin: (pin.minX, pin.minY, pin.maxX, pin.maxY), arm: .zero, sleeve: sleeve, shelf: shelf, tall: tall)
         c.own = Camera.Own(file: home?.appendingPathComponent(image), image: pic, mask: mask.flatMap { m in home?.appendingPathComponent(m) }, lamp: lamp.flatMap { NSColor(cgColor: hex($0)) }, wall: lyrics ?? .zero, cut: path, front: front,
-                           paper: blank, shelfPaper: shelfBlank, vinyl: d.painted, arm: arm != nil, post: post, light: light != nil, steel: d.pin == nil)
+                           paper: blank, shelfPaper: shelfBlank, vinyl: d.painted, arm: arm != nil, post: post, light: light != nil, steel: d.pin == nil, float: float)
         return c
     }
 }
@@ -153,7 +153,8 @@ extension Painter {
         let img = sheet(Int(box.width), Int(box.height)) { c in
             c.translateBy(x: -box.minX, y: -box.minY)
             if !paper { // a sombra segura a capa na parede ou na mesa
-                c.saveGState(); c.setShadow(offset: CGSize(width: 5 * px, height: -9 * px), blur: 26 * px, color: rgba(0, 0, 0, 0.62)); c.path(q); c.setFillColor(rgba(20, 16, 14)); c.fillPath(); c.restoreGState()
+                let loose = card == nil && cam.own?.float == true // solta no ar, não há parede para receber a sombra
+                c.saveGState(); if !loose { c.setShadow(offset: CGSize(width: 5 * px, height: -9 * px), blur: 26 * px, color: rgba(0, 0, 0, 0.62)) }; c.path(q); c.setFillColor(rgba(20, 16, 14)); c.fillPath(); c.restoreGState()
             }
             c.saveGState(); c.path(q); c.clip(); c.put(pic, box)
             if paper, let light = plate.region(box) { c.setBlendMode(.multiply); c.put(light, box); c.setBlendMode(.normal) }

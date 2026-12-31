@@ -285,7 +285,7 @@ final class SceneView: NSView {
         while shelf.count < c.shelf.count { let l = Still(); stage.insertSublayer(l, below: sleeve); shelf.append(l) }
         if shelfArt.count != shelf.count { shelfArt = Array(repeating: "", count: shelf.count); shelfItem = Array(repeating: nil, count: shelf.count) }
         paintArm(); hover(nil); sign.opacity = 0; offset = min(offset, max(0, lists.count - shelf.count))
-        paintSleeve(animated); paintDisc(animated); for i in shelf.indices { paintShelf(i, animated) }
+        paintSleeve(animated); paintDisc(animated); for i in shelf.indices { paintShelf(i, animated) }; hoverCovers()
         drawShelf(); wind()
     }
 
@@ -452,7 +452,7 @@ final class SceneView: NSView {
         closePanel(); closeLibrary(); dozing = true; showTag(false); hover(nil); hush(true); dusk.isHidden = false; fade(dusk, 1, 4); showHour()
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.2) { [weak self] in // nada se mexe por baixo
             guard let self, dozing else { return }
-            weather.removeAllAnimations(); top.weather.removeAllAnimations(); air.calm(); top.air.calm(); glow.removeAnimation(forKey: "breathe")
+            weather.removeAllAnimations(); top.weather.removeAllAnimations(); air.calm(); top.air.calm(); glow.removeAnimation(forKey: "breathe"); for l in shelf { l.removeAnimation(forKey: "drift"); l.removeAnimation(forKey: "tilt") }
         }
     }
     /// Pedido pelo menu, mesmo tocando. O mouse ainda está em movimento, então ele só acorda depois de um instante.
@@ -947,17 +947,37 @@ final class SceneView: NSView {
     func settle() { moves = []; move = nil; armH = 0; armA = target(0); rate = goal; paintArm(); wake() }
 
     /// Tudo parado no mesmo ponto, para comparar duas fotos.
-    func freeze() { ramp(); goal = 0; rate = 0; spin.setAffineTransform(.identity); armA = arm.angle(radius: 0.7); paintArm(); bar.isHidden = true; for l in [glow, weather, spin] as [CALayer] { l.removeAllAnimations() } }
+    func freeze() { ramp(); goal = 0; rate = 0; spin.setAffineTransform(.identity); armA = arm.angle(radius: 0.7); paintArm(); bar.isHidden = true; for l in [glow, weather, spin] + shelf as [CALayer] { l.removeAllAnimations() } }
 
     // MARK: Luz, folhas e chuva
 
     private func breathe() {
-        glow.removeAnimation(forKey: "breathe"); glow.opacity = 0.8
+        hoverCovers(); glow.removeAnimation(forKey: "breathe"); glow.opacity = 0.8
         guard !look.room.day, calm.rawValue < Calm.low.rawValue, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let a = CAKeyframeAnimation(keyPath: "opacity"); a.values = [0.55, 1, 0.8, 0.55]; a.keyTimes = [0, 0.38, 0.62, 1]; a.duration = 7; a.repeatCount = .infinity
         a.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 3); a.isRemovedOnCompletion = false
         a.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 20)
         glow.add(a, forKey: "breathe")
+    }
+    /// Capas sem prateleira sobem e descem de leve, cada uma no seu tempo.
+    private func hoverCovers() {
+        for l in shelf + [ring, pill] { l.removeAnimation(forKey: "drift"); l.removeAnimation(forKey: "tilt") }
+        guard cam.own?.float == true, !dozing, calm.rawValue < Calm.low.rawValue, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        for (i, l) in shelf.enumerated() { l.add(sway(i, "transform.translation.y", 7 * (painter?.k ?? 0), 0), forKey: "drift"); l.add(sway(i, "transform.rotation.z", 0.006, 0.3), forKey: "tilt") }
+        if case .shelf(let i) = hot { ride(i) }
+    }
+    /// O contorno e a etiqueta acompanham a capa: o tempo conta sempre do mesmo começo.
+    private func ride(_ i: Int?) {
+        for l in [ring, pill] as [CALayer] {
+            l.removeAnimation(forKey: "drift")
+            if let i, shelf.indices.contains(i), shelf[i].animation(forKey: "drift") != nil { l.add(sway(i, "transform.translation.y", 7 * (painter?.k ?? 0), 0), forKey: "drift") }
+        }
+    }
+    private func sway(_ i: Int, _ key: String, _ far: CGFloat, _ late: Double) -> CAAnimation {
+        let a = CABasicAnimation(keyPath: key); a.fromValue = -far; a.toValue = far; a.isAdditive = true
+        a.duration = [3.7, 4.3, 3.4, 4.6][i % 4]; a.autoreverses = true; a.repeatCount = .infinity; a.timingFunction = .init(name: .easeInEaseOut)
+        a.beginTime = 1; a.timeOffset = Double(i) * 1.9 + late * a.duration; a.isRemovedOnCompletion = false
+        a.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30); return a
     }
     private var blowing = "", pane: (IOSurface, String)?
     private var sky: String { taste.decor.air == "auto" ? look.air : taste.decor.air }
@@ -1112,6 +1132,7 @@ final class SceneView: NSView {
         case .verse: tip = s["dj"] != nil ? tr("É este verso? Clique pra acertar a letra") : nil
         default: break
         }
+        if case .shelf(let i) = to { ride(i) } else if to != nil { ride(nil) }
         toolTip = tip; var named = false; if case .name = to { named = true }
         if let text, let p = painter {
             CATransaction.begin(); CATransaction.setDisableActions(true)

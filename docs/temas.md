@@ -55,6 +55,7 @@ Uma pasta com `theme.json` e imagens. O `.disckotheme` é um zip dela.
 
 - `painted: true`: a foto não tem aquilo, e o app pinta. `blank: true`: há um papel branco, e a capa herda a luz dele.
 - Em `record`, `width` é meia largura; `depth` e `skew` levam do centro à borda da frente; `perspective` é quanto o fundo encolhe; `rise` e `riseShrink` são a altura. O editor calcula tudo.
+- `shelf.float: true`: não há prateleira na foto, e as capas boiam de leve no ar. Sem o campo, ficam paradas.
 - A fila usa a prateleira, como hoje. Um lugar só para ela ficaria para a versão 2.
 - Campo desconhecido é ignorado. `version` maior é recusada com o aviso de atualizar o app.
 

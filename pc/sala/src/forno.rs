@@ -19,12 +19,12 @@ pub type Slot = Option<Option<Pixels>>;
 #[derive(Clone, Copy)]
 pub struct Geo { pub cam: &'static Camera, pub k: f32, pub o: egui::Vec2, pub w: usize, pub h: usize }
 impl Geo {
-    pub fn new(w: usize, h: usize) -> Self { let s = vec2(w as f32, h as f32); let cam = Camera::of(s); let (k, o) = cam.fit(s); Self { cam, k, o, w, h } }
+    pub fn new(w: usize, h: usize, clear: egui::epaint::MarginF32) -> Self { let s = vec2(w as f32, h as f32); let cam = Camera::of(s); let (k, o) = cam.fit_clear(s, clear); Self { cam, k, o, w, h } }
     fn px(&self, p: Pos2) -> Pos2 { (p.to_vec2() * self.k + self.o).to_pos2() }
     fn quad(&self, q: &[Pos2; 4]) -> [Pos2; 4] { q.map(|p| self.px(p)) }
     /// Retângulo em pixels da tela → na foto.
     fn photo(&self, r: Rect) -> Rect { Rect::from_min_max(((r.min - self.o).to_vec2() / self.k).to_pos2(), ((r.max - self.o).to_vec2() / self.k).to_pos2()) }
-    pub fn same(&self, o: &Self) -> bool { (self.w, self.h) == (o.w, o.h) }
+    pub fn same(&self, o: &Self) -> bool { (self.w, self.h) == (o.w, o.h) && (self.o - o.o).length() < 0.5 }
 }
 
 #[derive(Clone)]

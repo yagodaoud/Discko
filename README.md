@@ -34,6 +34,7 @@ The app speaks English and Portuguese. It follows your system, and you can chang
 - Morning, golden hour, night, rain, snow and city scenes, or colors taken from the album cover
 - Your own lamp light, turntable color, wood and weather in any scene
 - Window, full screen or a clock when the music stops
+- Live wallpaper behind your desktop icons, on Mac and Windows
 
 **Queue and search on Spotify** are optional. They need Spotify Premium and your own free Spotify app; Discko walks you through it. There's no Discko server. Lyrics come from [LRCLIB](https://lrclib.net).
 

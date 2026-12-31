@@ -34,6 +34,7 @@ O app fala português e inglês. Ele segue o idioma do sistema, e dá pra trocar
 - Cenas de manhã, hora dourada, noite, chuva, neve e cidade, ou nas cores da capa do álbum
 - Luz do abajur, cor do toca-discos, madeira e clima do seu jeito em qualquer cena
 - Janela, tela cheia ou um relógio quando a música para
+- Papel de parede ao vivo atrás dos ícones, no Mac e no Windows
 
 **Fila e busca no Spotify** são opcionais. Precisam de Spotify Premium e de um app seu no Spotify, de graça; o Discko mostra o passo a passo. Não existe servidor do Discko. As letras vêm do [LRCLIB](https://lrclib.net).
 

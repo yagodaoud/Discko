@@ -8,7 +8,7 @@ use egui::{
     pos2, vec2,
 };
 
-use crate::{fonts, icons, morph, theme};
+use crate::{fonts, icons, morph, parede, theme};
 
 pub enum BarAction {
     PlayPause,
@@ -23,6 +23,7 @@ pub enum BarAction {
     SelectTheme(&'static str),
     NextMonitor,
     ToggleFullscreen,
+    ToggleWall,
     TogglePin,
     OpenSearch,
     ToggleLibrary,
@@ -130,6 +131,8 @@ pub fn show(
                 0.0
             } else if compact {
                 138.0
+            } else if parede::AVAILABLE && bc.multi_monitor {
+                207.0
             } else {
                 172.0
             };
@@ -148,7 +151,7 @@ pub fn show(
                 pos2(center_right.max(center_left + 160.0), inner.bottom()),
             );
 
-            // Coluna esquerda: Letra, Temas, Monitor, Tela cheia, Fixar
+            // Coluna esquerda: Letra, Temas, Monitor, Tela cheia, Papel de parede, Fixar
             if left_w > 0.0 {
                 let left_rect = Rect::from_min_max(
                     pos2(inner.left(), inner.top()),
@@ -220,6 +223,13 @@ pub fn show(
                         .clicked()
                         {
                             actions.push(BarAction::ToggleFullscreen);
+                        }
+
+                        if parede::AVAILABLE
+                            && !compact
+                            && theme::icon_button(ui, btn_s, ic_s, icons::Icon::Wallpaper, false, false, "Papel de parede: atrás dos ícones").clicked()
+                        {
+                            actions.push(BarAction::ToggleWall);
                         }
 
                         if theme::icon_button(

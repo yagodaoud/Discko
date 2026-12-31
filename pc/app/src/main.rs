@@ -10,6 +10,7 @@ mod icons;
 mod library;
 mod morph;
 mod onboarding;
+mod parede;
 mod settings;
 mod single;
 mod theme;

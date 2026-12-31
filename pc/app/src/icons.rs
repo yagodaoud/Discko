@@ -18,6 +18,7 @@ pub enum Icon {
     Monitor,
     Fullscreen,
     ExitFullscreen,
+    Wallpaper,
     Pin,
     Search,
     Queue,
@@ -156,6 +157,12 @@ pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             for (a, b, d) in corners {
                 painter.add(Shape::line(vec![a, b, d], stroke));
             }
+        }
+        Icon::Wallpaper => {
+            // Tela com a barra de tarefas embaixo
+            let screen = Rect::from_min_max(pt(3.2, 4.4), pt(16.8, 15.6));
+            painter.rect_stroke(screen, CornerRadius::same((1.6 * u).round().max(1.0) as u8), stroke, StrokeKind::Middle);
+            painter.rect_filled(Rect::from_min_max(pt(6.2, 11.6), pt(13.8, 13.6)), CornerRadius::same(1), color);
         }
         Icon::Pin => {
             // Alfinete inclinado limpo

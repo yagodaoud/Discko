@@ -16,6 +16,7 @@ final class Snapshot: NSObject, NSApplicationDelegate {
             switch kv[0] { case "toca": view.taste.decor.deck = kv[1]; case "madeira": view.taste.decor.wood = kv[1]; case "clima": view.taste.decor.air = kv[1]
             case "luzAbajur": view.taste.decor.bright = Int(kv[1]) ?? 0; case "tomAbajur": view.taste.decor.warm = Int(kv[1]) ?? 0; default: break }
         }
+        if let d = env["DISCKO_DOCK"]?.split(separator: ",").compactMap({ Double($0) }), d.count == 4 { view.wall(NSEdgeInsets(top: d[0], left: d[1], bottom: d[2], right: d[3])) } // papel de parede: o que a barra de menus e o Dock cobrem
         view.configure(scene: a[5], choice: a[5], crackle: false, full: true, displays: [])
         if a.count <= 6 {
             view.update(["status": "track", "playing": true, "key": "x", "title": "Fim de Tarde", "artist": "Banda Exemplo", "album": "Maré Alta", "duration": 240000,
@@ -34,6 +35,7 @@ final class Snapshot: NSObject, NSApplicationDelegate {
 }
 
 let app = NSApplication.shared
+if CommandLine.arguments.dropFirst().first == "--snapshot", CommandLine.arguments.count < 6 { print("uso: --snapshot saida.png largura altura cena"); exit(2) } // sem isto, abriria o app inteiro
 let delegate: NSApplicationDelegate = CommandLine.arguments.count > 5 && CommandLine.arguments[1] == "--snapshot" ? Snapshot() : App()
 app.delegate = delegate
 app.setActivationPolicy(delegate is App ? .regular : .accessory)

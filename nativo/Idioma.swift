@@ -18,7 +18,7 @@ enum Tongue {
         "Sobre o Discko": "About Discko", "Ajustes…": "Settings…", "Escolher app de música…": "Choose Music App…", "Sair da conta do Spotify": "Log Out of Spotify", "Ver a abertura de novo": "Show Welcome Screen Again",
         "Ocultar o Discko": "Hide Discko", "Ocultar outros": "Hide Others", "Mostrar tudo": "Show All", "Encerrar o Discko": "Quit Discko", "Editar": "Edit", "Recortar": "Cut", "Copiar": "Copy", "Colar": "Paste", "Selecionar tudo": "Select All",
         "Buscar…": "Find…", "Reprodução": "Playback", "Visual": "View", "Janela": "Window", "Mostrar o Discko": "Show Discko", "Minimizar": "Minimize", "Fechar": "Close", "Sair da tela cheia": "Exit Full Screen", "Tela cheia": "Full Screen",
-        "Tocar / pausar": "Play / Pause", "Próxima": "Next", "Anterior": "Previous", "Fonte": "Source", "Automática (Spotifast primeiro)": "Automatic (Spotifast first)", "Tema": "Theme", "Exibição": "Display Mode", "Fundo da mesa (atrás dos ícones)": "Desktop (behind icons)",
+        "Tocar / pausar": "Play / Pause", "Próxima": "Next", "Anterior": "Previous", "Fonte": "Source", "Automática (Spotifast primeiro)": "Automatic (Spotifast first)", "Tema": "Theme", "Exibição": "Display Mode", "Papel de parede (atrás dos ícones)": "Wallpaper (behind icons)", "Papel de parede": "Wallpaper", "Sair do papel de parede": "Exit Wallpaper",
         "Letra na parede": "Lyrics on the wall", "Mostrar o relógio agora": "Show Clock Now", "Monitor": "Display", "Chiado de vinil": "Vinyl crackle", "Próximo monitor": "Next Display", "Esconder": "Hide", "Mostrar": "Show", "Abrir ao iniciar o Mac": "Open at login", "Sair": "Quit",
         // versão nova
         "Atualização disponível": "Update available", "Baixando… %@": "Downloading… %@", "Reiniciando…": "Restarting…", "Baixar pelo site": "Download from website",
@@ -26,6 +26,8 @@ enum Tongue {
         "Posição da música": "Song position", "Volume": "Volume", "Aleatório": "Shuffle", "Aleatório ligado": "Shuffle on", "Tocar ou pausar": "Play or pause", "Tocar": "Play", "Pausar": "Pause", "Repetir": "Repeat", "Repetindo esta música": "Repeating this song", "Repetindo a lista": "Repeating the list",
         "Curtir": "Like", "Tirar dos curtidos": "Remove from Liked Songs", "Letra": "Lyrics", "Esconder a letra": "Hide lyrics", "Temas": "Themes", "Onde tocar": "Where to play", "Tocando em %@": "Playing on %@", "Mover para outro monitor": "Move to another display",
         "Fixar o player": "Pin the player", "Soltar o player": "Unpin the player", "Ajustes": "Settings", "Buscar": "Search", "Fila e playlists": "Queue and playlists", "DJ: mudar a vibe": "DJ: change the vibe", "Mudo": "Mute", "Ligar o som": "Unmute", "Nenhum aparelho por perto": "No devices nearby",
+        // papel de parede
+        "Papel de parede: atrás dos ícones e do Dock": "Wallpaper: behind the icons and the Dock", "Atrás dos ícones e do Dock": "Behind the icons and the Dock", "Ativar": "Turn on", "Pra sair, clique no Discko no Dock ou na barra de menus": "To exit, click Discko in the Dock or the menu bar",
         // temas
         "Automático": "Automatic", "Do álbum": "Album", "Manhã": "Morning", "Noite": "Night", "Chuva": "Rain", "Entardecer": "Sunset", "Neon": "Neon", "Floresta": "Forest", "Hora dourada": "Golden hour", "Neve": "Snow", "Cidade": "City",
         "Manhã de dia, noite depois das 17h": "Morning by day, night after 5 PM", "A sala pega as cores do disco que está tocando": "The room takes the colors of the record that's playing",

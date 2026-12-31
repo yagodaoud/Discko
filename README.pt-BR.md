@@ -32,11 +32,24 @@ O app fala português e inglês. Ele segue o idioma do sistema, e dá pra trocar
 - Play, pausa, pular, avançar, volume, aleatório e repetir, com seus álbuns recentes na prateleira
 - Letra sincronizada na parede; clique num verso pra pular até ele
 - Cenas de manhã, hora dourada, noite, chuva, neve e cidade, ou nas cores da capa do álbum
-- Luz do abajur, cor do toca-discos, madeira e clima do seu jeito em qualquer cena
+- As salas Casa na árvore e Nave, e um editor pra criar seu próprio tema, no Mac
+- Luz do abajur, cor do toca-discos, madeira e clima do seu jeito nas cenas do app
 - Janela, tela cheia ou um relógio quando a música para
 - Papel de parede ao vivo atrás dos ícones, no Mac e no Windows
 
 **Fila e busca no Spotify** são opcionais. Precisam de Spotify Premium e de um app seu no Spotify, de graça; o Discko mostra o passo a passo. Não existe servidor do Discko. As letras vêm do [LRCLIB](https://lrclib.net).
+
+## Crie seu tema
+
+![Uma sala feita com IA, antes e depois de o Discko pôr o disco e as capas no lugar](docs/themes.webp)
+
+No Mac, um tema é uma foto mais o lugar de cada peça. Vá em **Ajustes → Criar tema**:
+
+1. Cole uma foto com ⌘V ou arraste uma. Não tem foto? Escreva uma ideia e copie o pedido e o molde pra IA de imagem que você usa.
+2. Arraste a luz, o disco, as capas e a letra pro lugar. Nas fotos feitas com o pedido, as peças vêm em cores fortes, e o Discko acha tudo sozinho.
+3. Salve ou exporte um arquivo `.disckotheme` pra compartilhar. Ele abre com dois cliques.
+
+Um tema só tem imagens e posições, nunca código. Windows e Linux ainda não abrem temas. O [formato](docs/temas.md) está documentado.
 
 ## Compilar
 

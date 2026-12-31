@@ -77,24 +77,6 @@ O zip tem até 40 MB e 64 arquivos, e até 40 MB aberto. Cada imagem tem até 20
 
 Também existem `--theme-check`, `--theme-export`, `--theme-pack`, `--theme-install`, `--theme-guide` e `--theme-prompt`.
 
-## A galeria
-
-| | Repositório público no GitHub | Marketplace com envio |
-|---|---|---|
-| Como entra um tema | pull request; um robô confere e uma pessoa aprova | conta e envio pelo app ou site |
-| Como o app lê | um `index.json` com nome, autor, miniatura, link e SHA-256 | uma API |
-| Moderação | antes de aparecer, em volume pequeno | contínua: fila, denúncia, bloqueio, recurso |
-| Direito de imagem | licença e origem obrigatórias; retirar é apagar a entrada | precisa de termos, canal de denúncia e resposta rápida |
-| Segurança | o mesmo leitor do app roda no robô; o hash garante o arquivo | o mesmo, mais contas, senhas, abuso e dados pessoais |
-| Custo | perto de zero em dinheiro; tempo de revisão | servidor, armazenamento e, principalmente, gente |
-| Limite | quem não usa GitHub depende de ajuda para enviar | poucos |
-
-**Recomendação: o repositório.** O risco de uma galeria é a moderação, não a hospedagem, e o repositório põe uma pessoa antes de cada publicação. O marketplace só vale a pena se a fila de pedidos passar do que se consegue revisar.
-
-**Menor primeiro passo:** nenhum código novo. Um repositório `discko-themes` com 3 a 5 temas da casa, as regras e os arquivos `.disckotheme` para baixar e abrir com dois cliques. Depois, nesta ordem: o robô que confere, o `index.json` com a galeria dentro do app e o envio por formulário para quem não usa GitHub.
-
-Regras mínimas: licença que permita redistribuir, origem declarada (foto própria, IA, desenho), sem personagens, marcas, capas de discos reais ou rostos de terceiros, e um contato para pedir retirada.
-
 ## O que falta
 
 **Windows e Linux: nada foi feito.** O formato foi pensado para os dois, mas ainda não foi lido pelo app em Rust. Tamanho aproximado:
@@ -115,19 +97,3 @@ Os testes de `testes/temas.py` servem para o PC se ele tiver um `--theme-check` 
 - A janela em pé com só uma foto deitada recorta demais: a letra e a prateleira podem sair cortadas. O editor pede uma foto em pé.
 - Quando o toca-discos cobre a capa, o app recorta só o disco. A caixa precisa ser contornada em "Na frente".
 - A máscara com transparência é lida, mas o editor ainda não deixa escolher uma.
-
-## Riscos
-
-- **Imagem sem direito** é o maior. Só regra e revisão resolvem; o app não tem como saber.
-- **Tema feio ou desencaixado** faz o Discko parecer malfeito. Por isso a revisão e o molde.
-- **O formato vira promessa.** Depois do primeiro tema público, a versão 1 precisa abrir para sempre. Convém ler no PC antes de divulgar.
-- **Falha no leitor de imagens do sistema.** Os limites reduzem o risco, mas não acabam com ele.
-
-## O que o dono precisa decidir
-
-1. Galeria por repositório, como recomendado, ou marketplace?
-2. Quem revisa os pedidos, e em quanto tempo?
-3. Imagens de IA entram? Sugestão: sim, sempre com a origem declarada.
-4. Quais licenças valem na galeria? Sugestão: CC0, CC BY e CC BY-NC.
-5. O editor sai no Mac antes de o PC ler temas, ou os dois juntos? Sugestão: primeiro o leitor no PC, para firmar o formato.
-6. O editor é para todos ou começa como experimental?

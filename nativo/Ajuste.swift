@@ -6,8 +6,9 @@ import AppKit
 struct Sense {
     private let w = 680, h: Int, z: CGFloat
     private var l: [Float], s: [Float]
+    private let fine: Pixels?
     init?(_ i: CGImage, _ y: Layout) {
-        z = 680 / y.W; h = max(1, Int((y.H * z).rounded())); let w = 680, h = h
+        z = 680 / y.W; fine = Pixels(i, y.W); h = max(1, Int((y.H * z).rounded())); let w = 680, h = h
         var px = [UInt8](repeating: 0, count: w * h * 4)
         guard let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         c.interpolationQuality = .high; c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h))
@@ -67,7 +68,7 @@ struct Sense {
         let new = Quad.size(out); if abs(new.height / new.width - 1) > 0.06, abs(size.height / new.width - 1) < 0.1 {
             sides[2] = (q[2], q[3]); out = (0..<4).compactMap { cross(sides[($0 + 3) % 4], sides[$0]) }; guard Quad.fits(out) else { return nil }
         }
-        return out.enumerated().map { i, p in CGPoint(x: p.x + (i == 0 || i == 3 ? -2 : 2), y: p.y + (i < 2 ? -2 : 2)) } // um fio por fora, para não sobrar papel
+        return fine?.hug(out) ?? out.enumerated().map { i, p in CGPoint(x: p.x + (i == 0 || i == 3 ? -2 : 2), y: p.y + (i < 2 ? -2 : 2)) } // sem borda nítida, um fio por fora
     }
 
     /// Ajusta o contorno do disco: procura a volta em que o escuro do vinil acaba.
@@ -131,7 +132,7 @@ extension Layout {
     /// Encaixa o disco na borda do vinil e leva o braço junto.
     mutating func fit(_ s: Sense) { guard let o = s.snap(disc.oval) else { return }; turn(Disc(o, k: s.pin(o), in: size, painted: disc.painted)) }
     /// Troca o disco e mantém a base do braço no mesmo lugar em relação a ele.
-    mutating func turn(_ d: Disc) { let p = arm.map(disc.plane); disc = d; if let p { arm = d.pull(d.at(p.x, p.y, Arm.h)) } }
+    mutating func turn(_ d: Disc) { let p = arm.map { [disc] in disc.plane($0) }; disc = d; if let p { arm = d.pull(d.at(p.x, p.y, Arm.h)) } }
     /// O mesmo que a leitura do tema exige.
     var sane: Bool {
         let b = CGRect(origin: .zero, size: size).insetBy(dx: -W * 0.1, dy: -H * 0.1), d = disc

@@ -5,12 +5,12 @@ import CoreServices
 
 extension Theme {
     /// Os de sempre e os que a pessoa instalou.
-    static var shown: [Theme] { all + Craft.list.map(Theme.init) }
+    static var shown: [Theme] { all + (Craft.stock + Craft.list).map(Theme.init) }
     init(_ p: Pack) {
-        self.init(id: "tema:" + p.id, title: p.name, photo: ["day": "manha", "rain": "chuva"][p.mood] ?? "noite", palette: p.room.map { Palette($0.room, $0.light, $0.strength) }, swatch: p.swatch, pack: p)
+        self.init(id: "tema:" + p.id, title: p.stock ? tr(p.name) : p.name, photo: ["day": "manha", "rain": "chuva"][p.mood] ?? "noite", palette: p.room.map { Palette($0.room, $0.light, $0.strength) }, swatch: p.swatch, pack: p)
     }
     /// O nome de um tema de fora é da pessoa: não passa pela tradução.
-    var name: String { pack?.name ?? tr(title) }
+    var name: String { pack.map { $0.stock ? tr($0.name) : $0.name } ?? tr(title) }
     func camera(tall: Bool) -> Camera { pack?.camera(tall: tall) ?? (tall ? .alta : .larga) }
     /// Imagem que se mexe por cima da sala.
     var air: String { pack.map { ["leaves": "folhas", "rain": "chuva"][$0.weather] ?? "nada" } ?? room.air }
@@ -20,13 +20,17 @@ enum Craft {
     /// `DISCKO_TEMAS` troca a pasta nos testes.
     static let home = ProcessInfo.processInfo.environment["DISCKO_TEMAS"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Discko/temas")
     private(set) static var list: [Pack] = []
+    /// Os que vêm dentro do app, na mesma forma dos de fora.
+    static let stock: [Pack] = ["discko-treehouse", "discko-spaceship"].compactMap { n in
+        guard let u = Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "temas"), var p = try? Pack(folder: u) else { return nil }; p.stock = true; return p
+    }
     /// Pastas com problema e o que há de errado, para o aviso nos Ajustes.
     private(set) static var broken: [(String, String)] = []
     /// O que está aberto no editor ou num teste, sem instalar.
     static var draft: Theme?
     private static var watch: Watch?, changed: () -> Void = {}
 
-    static func theme(_ id: String) -> Theme? { if let d = draft, d.id == id { return d }; return list.first { "tema:" + $0.id == id }.map(Theme.init) }
+    static func theme(_ id: String) -> Theme? { if let d = draft, d.id == id { return d }; return (stock + list).first { "tema:" + $0.id == id }.map(Theme.init) }
 
     static func start(_ f: @escaping () -> Void) {
         changed = f; reload(); listen()
@@ -71,6 +75,14 @@ enum Craft {
         if let i = thumbs[p.id + p.mark] { return i }
         guard let l = p.wide ?? p.tall, let u = p.home?.appendingPathComponent(l.image), let s = CGImageSourceCreateWithURL(u as CFURL, nil), let i = decode(s, max: 160) else { return nil }
         if thumbs.count > 60 { thumbs = [:] }; thumbs[p.id + p.mark] = i; return i
+    }
+    /// A bolinha do tema: o canto da luz, longe dos papéis em branco. Sem luz, o alto da foto.
+    static func badge(_ p: Pack) -> CGImage? {
+        let id = "badge " + p.id + p.mark; if let i = thumbs[id] { return i }
+        guard let l = p.wide ?? p.tall, let u = p.home?.appendingPathComponent(l.image), let s = CGImageSourceCreateWithURL(u as CFURL, nil), let i = decode(s, max: 640) else { return nil }
+        let k = CGFloat(i.width) / l.W, d = min(l.W, l.H) * 0.42, c = l.light ?? CGPoint(x: l.W * 0.45, y: l.H * 0.35)
+        let x = max(0, min(l.W - d, c.x - d / 2)), y = max(0, min(l.H - d, c.y - d / 2)), out = i.cropping(to: CGRect(x: x * k, y: y * k, width: d * k, height: d * k)) ?? i
+        thumbs[id] = out; return out
     }
     /// Versos do palco do editor.
     static var lyrics: [Verse] { (0..<900).map { Verse(at: Double($0) * 4000, text: tr(["A letra da música aparece aqui", "um verso de cada vez", "na parede da sua sala"][$0 % 3])) } }

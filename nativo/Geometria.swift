@@ -37,7 +37,7 @@ extension Disc {
 
     func at(_ X: CGFloat, _ Z: CGFloat, _ h: CGFloat = 0) -> CGPoint { let w = 1 - k * Z - k2 * h; return CGPoint(x: cx + (a * X + d * Z) / w, y: cy + (b * Z - e * h) / w) }
     /// Onde a base do braço fica, em raios do disco.
-    func plane(_ p: CGPoint) -> CGPoint { let w0 = 1 - k2 * Arm.h, Z = ((p.y - cy) * w0 + e * Arm.h) / (b + (p.y - cy) * k); return CGPoint(x: ((p.x - cx) * (w0 - k * Z) - d * Z) / a, y: Z) }
+    func plane(_ p: CGPoint, at h: CGFloat = Arm.h) -> CGPoint { let w0 = 1 - k2 * h, Z = ((p.y - cy) * w0 + e * h) / (b + (p.y - cy) * k); return CGPoint(x: ((p.x - cx) * (w0 - k * Z) - d * Z) / a, y: Z) }
     static let reach: ClosedRange<CGFloat> = 1.08...1.6
     func reaches(_ p: CGPoint) -> Bool { let q = plane(p); return Self.reach.contains(hypot(q.x, q.y)) }
     /// O lugar possível mais perto do pedido.
@@ -52,6 +52,11 @@ enum Quad {
     static func fits(_ q: [CGPoint]) -> Bool {
         guard q.count == 4 else { return false }
         return (0..<4).allSatisfy { i in let a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4]; return hypot(b.x - a.x, b.y - a.y) >= 24 && (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > 200 } && q[1].x > q[0].x
+    }
+    /// O contorno de fora de uma porção de pontos.
+    static func hull(_ pts: [CGPoint]) -> [CGPoint] {
+        func half(_ l: [CGPoint]) -> [CGPoint] { var h: [CGPoint] = []; for p in l { while h.count > 1, case let a = h[h.count - 2], case let b = h[h.count - 1], (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) <= 0 { h.removeLast() }; h.append(p) }; return h.dropLast() }
+        let l = pts.sorted { ($0.x, $0.y) < ($1.x, $1.y) }; return half(l) + half(l.reversed())
     }
     static func box(_ q: [CGPoint]) -> CGRect { let x = q.map(\.x), y = q.map(\.y); return CGRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!) }
     static func of(_ r: CGRect) -> [CGPoint] { [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)] }
@@ -77,7 +82,7 @@ enum Quad {
 extension Camera {
     /// O que só um tema de fora diz.
     struct Own {
-        var file: URL?, image: CGImage?, mask: URL?, lamp: NSColor?
+        var file: URL?, image: CGImage?, mask: URL?, lamp: NSColor?, ink: NSColor?
         var wall = CGRect.zero, cut: CGPath?, front: [[CGPoint]] = []
         var paper = true, shelfPaper = true, vinyl = false, arm = true, post = false, light = true, steel = false, float = false
     }
@@ -106,11 +111,11 @@ extension Layout {
         func r(_ v: CGFloat) -> CGFloat { (v * 100).rounded() / 100 }
         cut = p.intersects(q) ? ring.enumerated().map { Stroke(kind: $0.offset == 0 ? "M" : "L", to: CGPoint(x: r($0.element.x), y: r($0.element.y))) } : []
     }
-    func camera(_ name: String, _ home: URL?, _ lamp: Int?, image pic: CGImage? = nil) -> Camera {
+    func camera(_ name: String, _ home: URL?, _ lamp: Int?, ink: Int? = nil, image pic: CGImage? = nil) -> Camera {
         let d = disc, w = d.a * 0.026, pin = d.pin ?? CGRect(x: d.cx - w, y: d.cy - max(d.e * 0.08, w * 1.4), width: 2 * w, height: max(d.e * 0.08, w * 1.4) + 1)
         var c = Camera(name: name, W: W, H: H, cx: d.cx, cy: d.cy, a: d.a, b: d.b, d: d.d, k: d.k, e: d.e, k2: d.k2, hole: arm ?? d.at(1.12, -0.62, Arm.h), lamp: light ?? CGPoint(x: W * 0.15, y: H * 0.5),
                        pin: (pin.minX, pin.minY, pin.maxX, pin.maxY), arm: .zero, sleeve: sleeve, shelf: shelf, tall: tall)
-        c.own = Camera.Own(file: home?.appendingPathComponent(image), image: pic, mask: mask.flatMap { m in home?.appendingPathComponent(m) }, lamp: lamp.flatMap { NSColor(cgColor: hex($0)) }, wall: lyrics ?? .zero, cut: path, front: front,
+        c.own = Camera.Own(file: home?.appendingPathComponent(image), image: pic, mask: mask.flatMap { m in home?.appendingPathComponent(m) }, lamp: lamp.flatMap { NSColor(cgColor: hex($0)) }, ink: ink.flatMap { NSColor(cgColor: hex($0)) }, wall: lyrics ?? .zero, cut: path, front: front,
                            paper: blank, shelfPaper: shelfBlank, vinyl: d.painted, arm: arm != nil, post: post, light: light != nil, steel: d.pin == nil, float: float)
         return c
     }
@@ -129,7 +134,7 @@ extension Pack {
         guard let u = Bundle.main.url(forResource: "\(n.hasPrefix("tall") ? "alta" : "larga")-\(t.photo)", withExtension: "webp", subdirectory: "img") else { throw Flaw("Falta a imagem “%@”.", n) }; return try Data(contentsOf: u)
     } }
     /// A foto certa para o formato da janela. Se o tema só tem uma, ela serve para os dois.
-    func camera(tall t: Bool) -> Camera? { (t ? tall ?? wide : wide ?? tall).map { $0.camera("\(id)/\($0.tall ? "tall" : "wide")/\(mark)", home, light, image: pics[$0.image]) } }
+    func camera(tall t: Bool) -> Camera? { (t ? tall ?? wide : wide ?? tall).map { $0.camera("\(id)/\($0.tall ? "tall" : "wide")/\(mark)", home, light, ink: ink, image: pics[$0.image]) } }
 }
 
 // MARK: - Peças pintadas quando a foto não tem as dela
@@ -178,7 +183,7 @@ extension Painter {
             /// Um cilindro: a lateral vai do contorno de baixo até o de cima.
             func drum(_ r: CGFloat, _ low: CGFloat, _ high: CGFloat, at p: CGPoint = .zero, _ side: [(CGFloat, CGColor)], _ top: CGColor) {
                 let a = ring(r, low, at: p), b = ring(r, high, at: p), box = Quad.box(a + b)
-                c.saveGState(); for i in stride(from: 0, to: 180, by: 3) { c.addLines(between: [a[i], a[(i + 3) % 180], b[(i + 3) % 180], b[i]]); c.closePath() }; c.addLines(between: a); c.closePath(); c.clip(using: .winding)
+                c.saveGState(); c.path(Quad.hull(a + b)); c.clip()
                 c.drawLinearGradient(gradient(side), start: CGPoint(x: box.minX, y: 0), end: CGPoint(x: box.maxX, y: 0), options: []); c.restoreGState(); fill(b, top)
             }
             func ground(_ p: [CGPoint], _ blur: CGFloat) { c.saveGState(); c.setShadow(offset: CGSize(width: 8 * px, height: -10 * px), blur: blur * px, color: rgba(0, 0, 0, 0.7)); fill(p, rgba(0, 0, 0)); c.restoreGState() }
@@ -197,8 +202,10 @@ extension Painter {
             }
             if own.post {
                 ground(ring(0.12, -0.04, at: foot), 16)
-                let steel: [(CGFloat, CGColor)] = [(0, hex(0x3a3733)), (0.3, hex(0xd8d2c8)), (0.5, hex(0x8d8780)), (0.75, hex(0xb9b2a8)), (1, hex(0x2c2926))]
-                drum(0.125, -0.05, -0.025, at: foot, steel, hex(0x86807a)); drum(0.075, -0.025, 0.035, at: foot, steel, hex(0xa39d95))
+                let steel: [(CGFloat, CGColor)] = [(0, hex(0x2f2b28)), (0.12, hex(0x8f8780)), (0.24, hex(0xe9e2d8)), (0.33, hex(0xa49c93)), (0.5, hex(0x5f5953)), (0.62, hex(0x8b847c)), (0.8, hex(0xcfc7bc)), (0.9, hex(0x77706a)), (1, hex(0x2a2623))]
+                drum(0.115, -0.055, -0.03, at: foot, steel, hex(0x86807a)); drum(0.074, -0.03, 0.125, at: foot, steel, hex(0x9a938b))
+                let cap = ring(0.066, 0.125, at: foot), box = Quad.box(cap); c.saveGState(); c.path(cap); c.clip(); c.drawLinearGradient(gradient([(0, hex(0x7d766f)), (0.35, hex(0xd9d2c8)), (0.6, hex(0x8d867e)), (1, hex(0xb8b0a6))]), start: CGPoint(x: box.minX, y: box.minY), end: CGPoint(x: box.maxX, y: box.maxY), options: []); c.restoreGState()
+                c.path(cap); c.setStrokeColor(hex(0xf3ebdf, 0.5)); c.setLineWidth(cam.a * 0.004); c.strokePath()
             }
             c.setBlendMode(.sourceAtop); c.setFillColor(shade); c.fill(CGRect(x: -1e4, y: -1e4, width: 3e4, height: 3e4))
         }

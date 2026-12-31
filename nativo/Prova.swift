@@ -22,14 +22,21 @@ enum Trial {
             do { let p = try Craft.install(URL(fileURLWithPath: a[2])); print(p.home?.path ?? "") } catch { print(error.localizedDescription); return 1 }
             return 0
         case "--theme-guide" where a.count == 4: // Discko --theme-guide wide molde.png
-            guard let i = Guide.image(tall: a[2] == "tall"), let d = NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:]) else { return 1 }
+            guard let i = Guide.image(tall: a[2] == "tall", count: a[2].hasPrefix("wide") ? Int(a[2].dropFirst(4)) ?? 4 : 3), let d = NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:]) else { return 1 }
             try? d.write(to: URL(fileURLWithPath: a[3])); return 0
-        case "--theme-prompt" where a.count >= 3: print(Order(idea: a[2], tall: a.contains("tall"), guide: a.contains("guide")).text); return 0
+        case "--theme-prompt" where a.count >= 3: print(Order(idea: a[2], tall: a.contains("tall")).text); return 0
         case "--theme-new" where a.count == 4: // Discko --theme-new foto.png pasta : o que o editor faz ao receber uma foto
             do {
-                let d = try Picture.bring(Data(contentsOf: URL(fileURLWithPath: a[2]))), i = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithData(d as CFData, nil)!, 0, nil)!
-                var l = Layout.fresh(CGSize(width: i.width, height: i.height)); l.sense(i); var p = Pack(); p.id = "teste-novo"; p.name = "Teste"; if l.tall { p.tall = l.tidy } else { p.wide = l.tidy }
+                var d = try Picture.bring(Data(contentsOf: URL(fileURLWithPath: a[2]))); let i = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithData(d as CFData, nil)!, 0, nil)!
+                var l = Layout.fresh(CGSize(width: i.width, height: i.height)); if let c = l.read(i), let j = c.image { d = try Picture.jpeg(j); print("cores: \(c.shelf.count) na prateleira, disco \(c.record != nil), base \(c.post != nil)") }; var p = Pack(); p.id = "teste-novo"; p.name = "Teste"; if l.tall { p.tall = l.tidy } else { p.wide = l.tidy }
                 try Pack.write(p.bundle { _ in d }, to: URL(fileURLWithPath: a[3])); print("papel \(l.blank), prateleira \(l.shelfBlank), vinil pintado \(l.disc.painted), k \(l.disc.k)"); return 0
+            } catch { print(error.localizedDescription); return 1 }
+        case "--theme-snap" where a.count == 4: // Discko --theme-snap pasta saida : encosta as capas na borda do papel, sem trocar o resto
+            do {
+                let u = URL(fileURLWithPath: a[2]); var p = try Pack(folder: u)
+                for w in [\Pack.wide, \Pack.tall] { guard var l = p[keyPath: w], let i = Picture.open(u.appendingPathComponent(l.image)), let s = Pixels(i, l.W) else { continue }
+                    if l.blank { print("capa", s.hug(l.sleeve) as Any); l.sleeve = s.hug(l.sleeve) ?? l.sleeve }; if l.shelfBlank { l.shelf = l.shelf.map { q in let n = s.hug(q); print("prateleira", n as Any); return n ?? q } }; p[keyPath: w] = l.tidy }
+                try Pack.write(p.bundle { try Pack.slurp(u.appendingPathComponent($0), Zip.each, $0)! }, to: URL(fileURLWithPath: a[3])); return 0
             } catch { print(error.localizedDescription); return 1 }
         case "--theme-fit": return fit()
         case "--theme-proof": return proof()
@@ -88,14 +95,14 @@ final class StudioShot: NSObject, NSApplicationDelegate {
         if CommandLine.arguments[3] == "ajustes" { return settings() }
         let a = CommandLine.arguments, u = URL(fileURLWithPath: a[3]); var dir: ObjCBool = false; _ = FileManager.default.fileExists(atPath: a[3], isDirectory: &dir)
         do {
-            let s = Studio(dir.boolValue ? try Pack(folder: u) : Pack()); Studio.open = s
+            let s = Studio(try Craft.stock.first { $0.id == a[3] } ?? (dir.boolValue ? Pack(folder: u) : Pack())); Studio.open = s
             s.win.level = .init(Int(CGWindowLevelForKey(.desktopWindow)) - 1); s.win.ignoresMouseEvents = true; s.win.orderFront(nil)
-            if !dir.boolValue, a[3] != "-" { s.take(try Data(contentsOf: u)) }
+            if !dir.boolValue, a[3] != "-", !a[3].hasPrefix("discko-") { s.take(try Data(contentsOf: u)) }
             func after(_ t: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
             after(1.5) {
                 s.show(step: Int(a[4])!, part: Part(rawValue: a[5]) ?? .record)
                 for (i, d) in a.dropFirst(6).prefix(while: { !$0.hasPrefix("-") }).enumerated() { after(Double(i) * 0.4 + 0.3) {
-                    if d == "snap" { return s.snap() }; if d == "undo" { return s.undo(true) }; if d == "draw" { s.drawing = []; return }
+                    if d == "snap" { return s.snap() }; if d == "paste" { let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: s.win.windowNumber, context: nil, characters: "v", charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9)!; print("colou", s.win.performKeyEquivalent(with: e), s.now != nil); return }; if d.hasPrefix("board:") { Studio.board.clearContents(); Studio.board.setData(try! Data(contentsOf: URL(fileURLWithPath: String(d.dropFirst(6)))), forType: .png); return }; if d.hasPrefix("ink:") { s.change(keep: true) { $0.pack.ink = Int(d.dropFirst(4), radix: 16) }; return }; if d.hasPrefix("step:") { return s.go(Int(d.dropFirst(5))!) }; if d == "undo" { return s.undo(true) }; if d == "draw" { s.drawing = []; return }
                     if d.hasPrefix("save:") { s.pack.name = String(d.dropFirst(5)); print("salvou", s.save(use: false), s.pack.id); return }
                     let p = d.split(separator: ">").map { $0.split(separator: ",").map { Double($0)! } }; for (j, x) in p.enumerated() { s.poke(x[0], x[1], j == 0 ? .leftMouseDown : .leftMouseDragged) }; let e = p.last!; s.poke(e[0], e[1], .leftMouseUp)
                 } }

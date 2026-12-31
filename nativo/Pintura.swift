@@ -365,6 +365,16 @@ struct Arm {
     }
     func angle(radius r: CGFloat) -> CGFloat { dir - acos((D * D + Arm.L * Arm.L - r * r) / (2 * D * Arm.L)) }
 
+    /// O metal das peças torneadas: a cor sai da direção para onde cada ponto olha (90 é o teto, 0 é quem vê).
+    struct Metal {
+        let stops: [(CGFloat, CGFloat, CGFloat, CGFloat)], face: (CGColor, CGColor), edge: CGColor
+        func tone(_ deg: CGFloat, _ tilt: CGFloat) -> CGColor {
+            let d = deg > 270 ? deg - 360 : deg, i = max(1, stops.firstIndex { $0.0 >= d } ?? stops.count - 1), a = stops[i - 1], b = stops[i], t = min(1, max(0, (d - a.0) / (b.0 - a.0))), k = 1 - min(0.3, max(-0.1, tilt * 0.5))
+            return rgba((a.1 + (b.1 - a.1) * t) * k, (a.2 + (b.2 - a.2) * t) * k, (a.3 + (b.3 - a.3) * t) * k)
+        }
+        static let steel = Metal(stops: [(-90, 40, 36, 33), (-45, 66, 58, 52), (-15, 120, 106, 94), (8, 62, 56, 52), (30, 92, 86, 81), (52, 190, 182, 173), (66, 250, 244, 234), (80, 206, 198, 189), (110, 142, 135, 128), (150, 84, 79, 75), (270, 40, 36, 33)], face: (hex(0xb5ada3), hex(0x5a544e)), edge: hex(0xf3ebdf, 0.75))
+    }
+
     /// Desenha só a área que o braço ocupa. Devolve a folha e onde ela fica, em pixels da foto.
     func paint(angle: CGFloat, raised: CGFloat, px R: CGFloat, scene: String) -> (IOSurface, CGRect)? {
         let V = cam, ends = [(-0.3, -0.04, 0.12), (-0.3, -0.04, 0), (1.3, 0.1, 0.16), (1.3, 0.1, 0), (1.3, -0.06, 0.16), (1.3, -0.06, 0), (0.72, 0.12, 0.12), (0.72, 0.12, 0)] as [(CGFloat, CGFloat, CGFloat)]
@@ -395,21 +405,40 @@ struct Arm {
             func steel(_ pts: [CGPoint], _ w: CGFloat) {
                 line(pts, w, 0x24211f); line(pts, w * 0.8, 0x8d8780, -w * 0.03); line(pts, w * 0.42, 0xc9c2b8, -w * 0.14); line(pts, w * 0.13, 0xfff7ea, -w * 0.24)
             }
-            steel([P(-0.2, -0.02, H), P(0, 0, H)], T * 0.8)
-            // contrapeso
-            g.setLineCap(.butt); let cw = [P(-0.27, -0.03, H), P(-0.13, -0.015, H)]
-            line(cw, T * 3.2, 0x141210); line(cw, T * 2.7, 0x35302c, -T * 0.12); line(cw, T * 0.9, 0x6d655d, -T * 0.75); line(cw, T * 0.22, 0xcfc4b5, -T * 0.95); g.setLineCap(.round)
-            steel(path.map { P($0.0, $0.1, H) }, T)
-            let hub = [P(-0.045, 0, H), P(0.075, 0.009, H)]
-            line(hub, T * 2.1, 0x171513); line(hub, T * 1.7, 0x4b4540, -T * 0.1); line(hub, T * 0.4, 0xa79d92, -T * 0.55)
-            // cápsula: caixinha com topo, lateral e agulha
-            let a0 = path[24], tip = (L + 0.035, CGFloat(-0.012)), hw: CGFloat = 0.038, dx = tip.0 - a0.0, dy = tip.1 - a0.1, len = hypot(dx, dy), nx = -dy / len * hw, ny = dx / len * hw
-            func box(_ z: CGFloat) -> [CGPoint] { [P(a0.0 + nx, a0.1 + ny, z), P(tip.0 + nx, tip.1 + ny, z), P(tip.0 - nx, tip.1 - ny, z), P(a0.0 - nx, a0.1 - ny, z)] }
-            let top = box(H + 0.012), low = box(H - 0.018)
-            line([P(L, 0, H - 0.01), P(L, 0, 0.002)], T * 0.22, 0xe8dfd0)
-            for (i, j) in [(0, 1), (1, 2), (2, 3), (3, 0)].sorted(by: { top[$0.0].y + top[$0.1].y < top[$1.0].y + top[$1.1].y }) { poly([top[i], top[j], low[j], low[i]], i == 1 ? 0x6f5426 : 0x4d3a1b) }
-            poly(top, 0xc49a4c); line([top[0], top[1]], T * 0.12, 0xffe6ae); line([top[3], top[2]], T * 0.1, 0xe9c67c)
-            line([P(L - 0.02, hw, H + 0.012), P(L, hw + 0.05, H + 0.03)], T * 0.3, 0xd8cdbd)
+            /// Peça torneada: anéis em volta do eixo do braço, do mais longe ao mais perto. `lathe` recebe onde fica cada anel e o raio dele.
+            func lathe(_ prof: [(u: CGFloat, r: CGFloat)], _ metal: Arm.Metal) {
+                let N = 48
+                func ring(_ q: (u: CGFloat, r: CGFloat)) -> [CGPoint] { (0..<N).map { let t = CGFloat($0) / CGFloat(N) * 2 * .pi; return P(q.u, q.u * 0.118 + q.r * cos(t), H + q.r * sin(t)) } }
+                for (x, y) in zip(prof, prof.dropFirst()) {
+                    let a = ring(x), b = ring(y), tilt = (x.r - y.r) / max(0.004, y.u - x.u) // um cone olha para a frente e pega menos teto
+                    for i in 0..<N {
+                        let j = (i + 1) % N, q = [a[i], b[i], b[j], a[j]]
+                        guard (q[1].x - q[0].x) * (q[3].y - q[0].y) - (q[1].y - q[0].y) * (q[3].x - q[0].x) > 0 || hypot(q[1].x - q[0].x, q[1].y - q[0].y) < 0.01 else { continue } // de costas
+                        let color = metal.tone((CGFloat(i) + 0.5) / CGFloat(N) * 360, tilt); g.setFillColor(color); g.setStrokeColor(color); g.setLineWidth(0.7); g.path(q); g.drawPath(using: .fillStroke)
+                    }
+                }
+                if let e = prof.last { // a face da frente, com o fio de luz da quina
+                    let p = ring(e), box = Quad.box(p); g.saveGState(); g.path(p); g.clip(); g.drawLinearGradient(gradient([(0, metal.face.0), (1, metal.face.1)]), start: CGPoint(x: box.minX, y: box.minY), end: CGPoint(x: box.maxX, y: box.maxY), options: []); g.restoreGState()
+                    g.path(p); g.setStrokeColor(metal.edge); g.setLineWidth(T * 0.09); g.strokePath()
+                }
+            }
+            // a flange fica presa na coluna: o braço nasce dela, e nenhuma peça sobra solta do outro lado
+            lathe([(-0.012, 0.043), (0.022, 0.043), (0.03, 0.038)], .steel); lathe([(0.03, 0.027), (0.05, 0.027), (0.14, 0.0175)], .steel)
+            steel(path.filter { $0.0 > 0.12 }.map { P($0.0, $0.1, H) }, T)
+            // cabeça: uma lâmina de metal que leva a cápsula dourada por baixo
+            let a0 = path[24], tip = (L + 0.035, CGFloat(-0.012)), dx = tip.0 - a0.0, dy = tip.1 - a0.1, len = hypot(dx, dy), ux = dx / len, uy = dy / len
+            func slab(_ from: CGFloat, _ to: CGFloat, _ w0: CGFloat, _ w1: CGFloat, _ low: CGFloat, _ high: CGFloat, _ lid: [(CGFloat, CGColor)], _ side: (Int, Int), _ edge: CGColor) {
+                func face(_ z: CGFloat) -> [CGPoint] { [(from, w0), (to, w1), (to, -w1), (from, -w0)].map { P(a0.0 + ux * $0.0 - uy * $0.1, a0.1 + uy * $0.0 + ux * $0.1, z) } }
+                func fill(_ q: [CGPoint], _ c: [(CGFloat, CGColor)], _ a: CGPoint, _ b: CGPoint) { g.saveGState(); g.path(q); g.clip(); g.drawLinearGradient(gradient(c), start: a, end: b, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]); g.restoreGState() }
+                let t = face(H + high), d = face(H + low)
+                for (i, j) in [(0, 1), (1, 2), (2, 3), (3, 0)].sorted(by: { t[$0.0].y + t[$0.1].y < t[$1.0].y + t[$1.1].y }) { let m = CGPoint(x: (t[i].x + t[j].x) / 2, y: (t[i].y + t[j].y) / 2), n = CGPoint(x: (d[i].x + d[j].x) / 2, y: (d[i].y + d[j].y) / 2); fill([t[i], t[j], d[j], d[i]], [(0, hex(side.0)), (1, hex(side.1))], m, n) }
+                fill(t, lid, t[0], t[2]); g.setLineWidth(T * 0.1); g.setStrokeColor(edge); g.beginPath(); g.addLines(between: [t[0], t[1], t[2]]); g.strokePath()
+            }
+            line([P(L, 0, H - 0.012), P(L, 0, 0.002)], T * 0.2, 0xe8dfd0)
+            slab(len * 0.42, len * 0.97, 0.027, 0.027, -0.022, 0.006, [(0, hex(0xc49a4c)), (1, hex(0x8a6a30))], (0xb58c42, 0x4d3a1b), hex(0xffe6ae, 0.5))
+            slab(-0.012, len, 0.02, 0.036, 0.006, 0.013, [(0, hex(0xe9e2d7)), (0.35, hex(0xa29a90)), (0.6, hex(0xcdc5ba)), (1, hex(0x8b847b))], (0x8d867d, 0x4a4540), hex(0xfff7ea, 0.8))
+            for u in [0.45, 0.72] as [CGFloat] { let p = P(a0.0 + dx * u, a0.1 + dy * u, H + 0.014), q = P(a0.0 + dx * u, a0.1 + dy * u + 0.009, H + 0.014), w = max(0.9, hypot(q.x - p.x, q.y - p.y)); g.setFillColor(hex(0x3a3632)); g.fillEllipse(in: CGRect(x: p.x - w * 1.2, y: p.y - w * 0.8, width: w * 2.4, height: w * 1.6)) }
+            line([P(L - 0.02, 0.034, H + 0.012), P(L - 0.005, 0.07, H + 0.016), P(L, 0.09, H + 0.03)], T * 0.24, 0xd8cdbd)
             g.restoreGState()
             // luz da cena sobre o metal
             if let d = Room.of(scene).shade { g.setBlendMode(.sourceAtop); g.setFillColor(d); g.fill(whole) }

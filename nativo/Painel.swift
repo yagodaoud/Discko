@@ -66,7 +66,7 @@ final class Panel: NSView {
         for (i, t) in Theme.shown.enumerated() {
             let b = ThemeButton(frame: CGRect(x: 6 + CGFloat(i % 4) * tw, y: cy + CGFloat(i / 4) * 76, width: tw, height: 76)), a = app.view.palette, pair = t.id == "capa" && a != nil ? [a!.light.cgColor, a!.room.cgColor] : t.swatch.map { hex($0) }
             b.set(t, pair, on: t.id == app.scene) { [weak self] in p.set(t.id, forKey: "scene"); app.configure(); self?.fill() }; card.addSubview(b)
-            if t.pack != nil { b.menu = Choices([("Editar tema", { app.editTheme(t.id) }), ("Mover para o Lixo", { app.removeTheme(t.id) })]) }
+            if let p = t.pack { b.menu = Choices([(p.stock ? "Editar uma cópia" : "Editar tema", { app.editTheme(t.id) })] + (p.stock ? [] : [("Mover para o Lixo", { app.removeTheme(t.id) })])) }
         }
         cy += CGFloat((Theme.shown.count + 3) / 4) * 76 + 4
         let make = GlassButton("Criar tema", icon: "paintbrush", size: 12) { app.newTheme() }, get = GlassButton("Abrir tema", size: 12) { app.openTheme() }
@@ -137,7 +137,7 @@ private final class AppButton: NSButton {
         pic.frame = CGRect(x: bounds.midX - 18, y: 8, width: 36, height: 36); n.alignment = .center; // nome comprido desce para a segunda linha
         // mede como se estivesse escolhido: escolher não pode quebrar a linha nem mudar a altura
         let full = words(t, 10.5, .semibold).frame.width, room = bounds.width - (small ? 2 : 6)
-        if small, full > room { n.font = .systemFont(ofSize: 10.5 * room / full, weight: on ? .semibold : .medium) }
+        if small || !t.contains(" "), full > room { n.font = .systemFont(ofSize: 10.5 * room / full, weight: on ? .semibold : .medium) }
         let two = !small && full > room && t.contains(" "); if two { n.maximumNumberOfLines = 2; n.stringValue = t.replacingOccurrences(of: " ", with: "\n") }
         n.frame = CGRect(x: 0, y: 51, width: bounds.width, height: two ? 28 : 14); addSubview(pic); addSubview(n)
     }

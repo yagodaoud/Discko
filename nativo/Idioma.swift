@@ -88,34 +88,36 @@ extension Tongue {
         "Troca o tema “%@”, que você já tem.": "Replaces the theme “%@” you already have.", "Instalar e usar": "Install and Use", "Abrir no editor": "Open in Editor", "Esse tema não pôde ser aberto": "This theme could not be opened",
         // peças
         "Luz": "Light", "Disco": "Record", "Braço": "Tonearm", "Capa": "Cover", "Prateleira": "Shelf", "Na frente": "In front", "Peças do tema": "Theme parts",
-        "Arraste até o centro da lâmpada ou da janela. O brilho da sala respira a partir daqui.": "Drag it to the center of the lamp or window. The room’s glow breathes from here.",
-        "Encaixe o contorno na borda do vinil: puxe os lados, o alto e a base. Depois ponha o ponto do meio em cima do pino.": "Fit the outline to the edge of the record: pull the sides, the top and the bottom. Then put the middle dot on the pin.",
-        "Arraste até a base do braço. O app desenha o braço, que acompanha a música.": "Drag it to the base of the tonearm. The app draws the arm, which follows the song.",
-        "Leve os quatro cantos até o papel branco. Aqui entra a capa do disco que está tocando.": "Bring the four corners to the white card. The cover of the playing album goes here.",
-        "Um quadro para cada disco: recentes, playlists ou a fila. O da direita é o mais recente ou o próximo.": "One frame per album: recents, playlists or the queue. The one on the right is the latest or the next.",
-        "Escolha um pedaço liso de parede. A letra da música aparece aqui.": "Pick a plain piece of wall. The lyrics appear here.",
-        "Contorne o que passa na frente do disco ou da capa, como uma planta. Clique para marcar os pontos e volte ao primeiro para fechar.": "Outline whatever sits in front of the record or the cover, like a plant. Click to add points and go back to the first one to close.",
+        
+        
+        
+        
+        
+        
+        
         // editor
-        "Editor de temas": "Theme Editor", "Nome da música": "Song title", "Álbum": "Album", "1. Foto": "1. Photo", "2. Peças": "2. Parts", "3. Pronto": "3. Finish", "Deitada": "Wide", "Em pé": "Tall",
-        "Arraste uma foto para cá": "Drag a photo here", "Escolher foto": "Choose Photo", "Partir de uma cena do Discko": "Start from a Discko scene",
-        "Traga a foto de qualquer lugar. Ela pode já ter um toca-discos e capas em branco, ou não ter nada disso: o que faltar o app pinta.": "Bring a photo of any place. It may already have a turntable and blank covers, or none of that: the app paints whatever is missing.",
-        "Para janelas em pé, traga também uma foto em pé. Sem ela, o app recorta a deitada.": "For tall windows, bring a tall photo too. Without one, the app crops the wide photo.",
-        "GERAR COM IA": "MAKE IT WITH AI", "Descreva o lugar. O pedido completo sai pronto para colar na ferramenta de imagem que você usa.": "Describe the place. You get a full prompt, ready to paste into the image tool you use.",
-        "Sua ideia": "Your idea", "Pedido": "Prompt", "Copiar pedido": "Copy Prompt", "Salvar molde": "Save Guide", "Vou anexar o molde": "I will attach the guide",
-        "O molde é um desenho com cada peça no lugar certo. Anexado ao pedido, a foto já sai quase encaixada.": "The guide is a drawing with every part in its place. Attach it to the prompt and the photo comes out almost aligned.",
-        "Pedido copiado. Cole na ferramenta de imagem.": "Prompt copied. Paste it into your image tool.", "Copiar pedido para consertar": "Copy a Prompt to Fix This",
-        "A foto já tem um vinil": "The photo already has a record", "A foto já tem a base do braço": "The photo already has the arm base", "Há um papel branco aqui": "There is a white card here", "Há papéis brancos aqui": "There are white cards here", "Capas flutuando": "Floating covers",
-        "Discos: %@": "Albums: %@", "Desenhar contorno": "Draw Outline", "Apagar": "Clear", "Encaixar sozinho": "Fit Automatically",
-        "CLIMA": "MOOD", "Dia": "Day", "Parado": "Still", "Folhas": "Leaves", "Gotas": "Raindrops", "Cor da luz": "Light color", "O dia, a noite e a chuva mudam a luz sobre as capas, o disco e o braço.": "Day, night and rain change the light on the covers, the record and the tonearm.",
-        "Um tema é só uma foto e as posições das peças. Quem instala não recebe nenhum programa junto.": "A theme is just a photo and where its parts are. Whoever installs it gets no program with it.",
-        "Nome do tema": "Theme name", "Seu nome ou apelido": "Your name or nickname", "Seu site (https://…)": "Your site (https://…)", "COMO A FOTO FOI FEITA": "HOW THE PICTURE WAS MADE", "Gerada por IA": "Made with AI", "Fotografia minha": "My own photograph", "Desenho": "Drawing", "Imagem 3D": "3D render", "Mistura": "Mixed",
-        "LICENÇA": "LICENSE", "Livre, sem crédito (CC0)": "Free, no credit (CC0)", "Livre, com crédito (CC BY)": "Free, with credit (CC BY)", "Com crédito, sem uso comercial (CC BY-NC)": "With credit, non-commercial (CC BY-NC)", "Só para mim": "Just for me",
-        "Use só imagens que você pode compartilhar. Personagens, marcas e fotos de outras pessoas não entram na galeria.": "Only use images you are allowed to share. Characters, brands and other people’s photos can’t go in the gallery.",
-        "Salvar e usar": "Save and Use", "Exportar": "Export", "Salvar": "Save", "Não salvar": "Don’t Save", "Salvar o tema antes de fechar?": "Save the theme before closing?", "Tema salvo.": "Theme saved.", "Pronto. Mande esse arquivo para quem quiser usar o tema.": "Done. Send this file to anyone who wants the theme.",
-        "Encontrei o disco e encaixei as peças. Confira cada uma.": "I found the record and fitted the parts. Check each one.", "Não vi um toca-discos nesta foto, então o app pinta o disco. Arraste cada peça para o lugar.": "I found no turntable in this photo, so the app paints the record. Drag each part into place.",
-        "Foto trocada. As marcas ficaram onde estavam.": "Photo replaced. The marks stayed where they were.", "Encaixado. Confira de perto e ajuste se precisar.": "Fitted. Look closely and adjust if needed.", "Não achei a borda na foto. Chegue mais perto com as alças e tente de novo.": "I couldn’t find the edge in the photo. Move the handles closer and try again.",
+        "Editor de temas": "Theme Editor", "Nome da música": "Song title", "Álbum": "Album", "Deitada": "Wide", "Em pé": "Tall",
+        "Partir de uma cena do Discko": "Start from a Discko scene",
+        
+        
+        
+        "Sua ideia": "Your idea", "Pedido": "Prompt", "Copiar pedido": "Copy Prompt", 
+        
+        
+        
+        "Desenhar contorno": "Draw Outline", "Apagar": "Clear", 
+        "Dia": "Day", "Parado": "Still", "Folhas": "Leaves", "Gotas": "Raindrops", "Cor da luz": "Light color", 
+        
+        "Nome do tema": "Theme name", "Seu nome ou apelido": "Your name or nickname", "Seu site (https://…)": "Your site (https://…)", "Gerada por IA": "Made with AI", "Fotografia minha": "My own photograph", "Desenho": "Drawing", "Imagem 3D": "3D render", "Mistura": "Mixed",
+        "Livre, sem crédito (CC0)": "Free, no credit (CC0)", "Livre, com crédito (CC BY)": "Free, with credit (CC BY)", "Com crédito, sem uso comercial (CC BY-NC)": "With credit, non-commercial (CC BY-NC)", "Só para mim": "Just for me",
+        
+        "Salvar e usar": "Save and Use", "Exportar": "Export", "Salvar": "Save", "Não salvar": "Don’t Save", "Salvar o tema antes de fechar?": "Save the theme before closing?", "Tema salvo.": "Theme saved.", 
+        
+        
         "A pasta do tema mudou. Já estou mostrando a versão nova.": "The theme folder changed. This is the new version.", "Escolha uma foto primeiro.": "Choose a photo first.", "Dê um nome ao tema.": "Give the theme a name.", "Essa foto é comprida demais. Use uma de até três vezes e meia.": "This photo is too long. Use one no more than three and a half times as long as it is wide.",
         "A letra da música aparece aqui": "The lyrics appear here", "um verso de cada vez": "one line at a time", "na parede da sua sala": "on the wall of your room",
+        // editor, nas palavras de hoje
+        "Casa na árvore": "Treehouse", "Nave": "Spaceship", "Editar uma cópia": "Edit a Copy", "Arraste até a lâmpada.": "Drag it to the lamp.", "Encaixe na borda do vinil.": "Fit it to the edge of the record.", "Arraste até a base. O braço é do app.": "Drag it to the base. The app draws the arm.", "Um canto em cada ponta.": "One handle on each corner.", "Arraste todas. Com Shift, uma só.": "Drag them all. Hold Shift for just one.", "Fica melhor numa parede lisa.": "Looks best on a plain wall.", "Contorne o que passa na frente do disco ou da capa.": "Outline whatever sits in front of the record or cover.", "Foto": "Photo", "Peças": "Parts", "Colar foto  ⌘V": "Paste Photo  ⌘V", "Arquivo": "File", "Criar com IA": "Make it with AI", "Capas na prateleira": "Covers on the shelf", "Copiar molde": "Copy Guide", "Cole os dois na sua IA e traga a foto com ⌘V. As capas saem rosa de propósito: a cor mostra ao app onde fica cada peça.": "Paste both into your AI, then bring the photo back with ⌘V. The covers come out pink on purpose: the color shows the app where each part goes.", "Cor": "Color", "Cor da letra": "Lyrics color", "Automática": "Automatic", "Outra cor": "Another color", "Vinil da foto": "Photo’s record", "Vinil do app": "App’s record", "Base da foto": "Photo’s base", "Base do app": "App’s base", "Luz da foto na capa": "Photo’s light on the cover", "Luz da foto nas capas": "Photo’s light on the covers", "Capas": "Covers", "Flutuar de leve": "Float gently", "Encaixar": "Fit", "Consertar com IA": "Fix with AI", "Tirar o braço da foto": "Remove the photo’s arm", "Mais detalhes": "More details", "Compartilhe só imagens que você pode usar.": "Only share images you have the right to use.", "Copie uma imagem primeiro.": "Copy an image first.", "Pedido copiado.": "Prompt copied.", "Molde copiado.": "Guide copied.", "Pedido copiado. Cole na sua IA junto com a foto.": "Prompt copied. Paste it into your AI along with the photo.", "Foto trocada.": "Photo replaced.", "Tudo no lugar.": "Everything is in place.", "Sem toca-discos na foto: o app pinta um.": "No turntable in the photo: the app paints one.", "Encaixei o que achei. Confira.": "I fitted what I found. Take a look.", "Já está encaixado.": "Already fitted.", "Encaixado.": "Fitted.", "Não achei a borda. Chegue mais perto e tente de novo.": "I couldn’t find the edge. Get closer and try again.", "Exportado.": "Exported.", "Menos": "Less", "Mais": "More", "Um trem noturno na neve": "A night train in the snow", "Cole uma foto": "Paste a photo", "ou arraste para cá": "or drag it here", "Escolher arquivo": "Choose File",
         // o que pode estar errado num tema
         "Não encontrei esse tema.": "Theme not found.", "“%@” passa de %@ MB.": "“%@” is over %@ MB.", "O tema tem um atalho no lugar de um arquivo (“%@”).": "The theme has a link in place of a file (“%@”).", "“%@” não é um arquivo comum.": "“%@” is not a regular file.",
         "Falta o arquivo theme.json.": "The theme.json file is missing.", "O theme.json não é um JSON válido.": "theme.json is not valid JSON.", "Isto não é um tema do Discko (“format” deveria ser “%@”).": "This is not a Discko theme (“format” should be “%@”).", "Este tema foi feito para uma versão mais nova do Discko. Atualize o app.": "This theme was made for a newer version of Discko. Update the app.",

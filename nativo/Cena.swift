@@ -372,7 +372,8 @@ final class SceneView: NSView {
         let w = cam.wall, day = look.room.day, pane = look.room.pane || cam.own != nil // a janela atrás, ou a foto da pessoa, tem luzes próprias: pede sombra mais funda e versos menos apagados
         wall.frame = CGRect(x: w.minX * p.k + p.origin.x, y: w.minY * p.k + p.origin.y, width: w.width * p.k, height: w.height * p.k)
         let lamp = wash?.light ?? cam.own?.lamp ?? NSColor(srgbRed: 1, green: 0.66, blue: 0.34, alpha: 1), warm = lamp.blended(withFraction: 0.78, of: .white) ?? .white
-        wall.dress(ink: warm.withAlphaComponent(0.94).cgColor, halo: pane ? rgba(6, 8, 14, 0.9) : day ? rgba(20, 30, 26, 0.6) : lamp.withAlphaComponent(0.55).cgColor, size: max(13, (cam.tall ? 50 : 46) * p.k * (cam.own == nil ? 1 : min(1.6, max(0.5, w.width / (cam.tall ? 1140 : 760))))), scale: p.scale, faint: pane ? (0.62, 0.46) : (0.42, 0.24))
+        let own = cam.own?.ink, soft = own.map { $0.brightnessComponent * (1 - $0.saturationComponent * 0.35) < 0.5 } ?? false // letra escura pede um claro em volta
+        wall.dress(ink: (own ?? warm.withAlphaComponent(0.94)).cgColor, halo: soft ? rgba(255, 250, 240, 0.7) : pane ? rgba(6, 8, 14, 0.9) : day ? rgba(20, 30, 26, 0.6) : lamp.withAlphaComponent(0.55).cgColor, size: max(13, (cam.tall ? 50 : 46) * p.k * (cam.own == nil ? 1 : min(1.6, max(0.5, w.width / (cam.tall ? 1140 : 760))))), scale: p.scale, faint: pane ? (0.62, 0.46) : (0.42, 0.24))
     }
     private func findWords() {
         let key = s["key"] as? String ?? "", track = s["status"] as? String == "track"

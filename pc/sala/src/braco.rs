@@ -40,23 +40,23 @@ impl Arm {
         shadow.push((drop(1.06, 0.045), t * 2. * k)); shadow.push((drop(L, 0.), t * 2. * k));
         m.shadow(&shadow, (7. + 12. * raised) * k / 2., 0.6, light);
         let steel = |m: &mut Pen, pts: &[Pos2], w: f32| for (s, c, dy) in [(1., 0x24211f, 0.), (0.8, 0x8d8780, -0.03), (0.42, 0xc9c2b8, -0.14), (0.13, 0xfff7ea, -0.24)] { line(m, pts, w * s, c, w * dy, true) };
-        steel(&mut m, &[at(-0.2, -0.02, H), at(0., 0., H)], t * 0.8);
-        // contrapeso
-        let cw = [at(-0.27, -0.03, H), at(-0.13, -0.015, H)];
-        for (w, c, dy) in [(3.2, 0x141210, 0.), (2.7, 0x35302c, -0.12), (0.9, 0x6d655d, -0.75), (0.22, 0xcfc4b5, -0.95)] { line(&mut m, &cw, t * w, c, t * dy, false) }
-        steel(&mut m, &path.iter().map(|p| at(p.0, p.1, H)).collect::<Vec<_>>(), t);
-        let hub = [at(-0.045, 0., H), at(0.075, 0.009, H)];
-        for (w, c, dy) in [(2.1, 0x171513, 0.), (1.7, 0x4b4540, -0.1), (0.4, 0xa79d92, -0.55)] { line(&mut m, &hub, t * w, c, t * dy, true) }
-        // cápsula: caixinha com topo, lateral e agulha
-        let (a0, tip, hw) = (path[24], (L + 0.035, -0.012), 0.038); let (dx, dy) = (tip.0 - a0.0, tip.1 - a0.1); let len = dx.hypot(dy); let (nx, ny) = (-dy / len * hw, dx / len * hw);
-        let face = |z: f32| [at(a0.0 + nx, a0.1 + ny, z), at(tip.0 + nx, tip.1 + ny, z), at(tip.0 - nx, tip.1 - ny, z), at(a0.0 - nx, a0.1 - ny, z)];
-        let (top, low) = (face(H + 0.012), face(H - 0.018));
-        line(&mut m, &[at(L, 0., H - 0.01), at(L, 0., 0.002)], t * 0.22, 0xe8dfd0, 0., true);
-        let mut sides = [(0, 1), (1, 2), (2, 3), (3, 0)]; sides.sort_by(|a, b| (top[a.0].y + top[a.1].y).total_cmp(&(top[b.0].y + top[b.1].y)));
-        for (i, j) in sides { m.fill(&[top[i], top[j], low[j], low[i]].map(&to), tone(if i == 1 { 0x6f5426 } else { 0x4d3a1b })) }
-        m.fill(&top.map(&to), tone(0xc49a4c));
-        line(&mut m, &[top[0], top[1]], t * 0.12, 0xffe6ae, 0., true); line(&mut m, &[top[3], top[2]], t * 0.1, 0xe9c67c, 0., true);
-        line(&mut m, &[at(L - 0.02, hw, H + 0.012), at(L, hw + 0.05, H + 0.03)], t * 0.3, 0xd8cdbd, 0., true);
+        // a flange fica presa na coluna e o braço nasce dela
+        for prof in [&[(-0.012, 0.043), (0.022, 0.043), (0.03, 0.038)], &[(0.03, 0.027), (0.05, 0.027), (0.14, 0.0175)]] { m.lathe(prof, |u, a, b| to(at(u, u * 0.118 + a, H + b)), |c| ink(mix(c, light.0, light.1), 1.), t * 0.09 * k) }
+        steel(&mut m, &path.iter().filter(|p| p.0 > 0.12).map(|p| at(p.0, p.1, H)).collect::<Vec<_>>(), t);
+        // cabeça: uma lâmina de metal que leva a cápsula dourada por baixo
+        let (a0, tip) = (path[24], (L + 0.035, -0.012)); let (dx, dy) = (tip.0 - a0.0, tip.1 - a0.1); let len = dx.hypot(dy); let (ux, uy) = (dx / len, dy / len);
+        let slab = |m: &mut Pen, (from, w0): (f32, f32), (end, w1): (f32, f32), low: f32, high: f32, lid: [u32; 4], side: (u32, u32), edge: u32| {
+            let face = |z: f32| [(from, w0), (end, w1), (end, -w1), (from, -w0)].map(|(l, w)| at(a0.0 + ux * l - uy * w, a0.1 + uy * l + ux * w, z));
+            let (top, base) = (face(H + high), face(H + low));
+            let mut sides = [(0, 1), (1, 2), (2, 3), (3, 0)]; sides.sort_by(|a, b| (top[a.0].y + top[a.1].y).total_cmp(&(top[b.0].y + top[b.1].y)));
+            for (i, j) in sides { m.fill(&[top[i], top[j], base[j], base[i]].map(&to), &[side.0, side.0, side.1, side.1].map(tone)) }
+            m.fill(&top.map(&to), &lid.map(tone)); line(m, &[top[0], top[1], top[2]], t * 0.1, edge, 0., false);
+        };
+        line(&mut m, &[at(L, 0., H - 0.012), at(L, 0., 0.002)], t * 0.2, 0xe8dfd0, 0., true);
+        slab(&mut m, (len * 0.42, 0.027), (len * 0.97, 0.027), -0.022, 0.006, [0xc49a4c, 0xa78240, 0x8a6a30, 0xa78240], (0xb58c42, 0x4d3a1b), 0xe2c07d);
+        slab(&mut m, (-0.012, 0.02), (len, 0.036), 0.006, 0.013, [0xe9e2d7, 0xaaa298, 0x8b847b, 0xc0b8ad], (0x8d867d, 0x4a4540), 0xf3ebdf);
+        for u in [0.45, 0.72] { let c = at(a0.0 + dx * u, a0.1 + dy * u, H + 0.014); line(&mut m, &[c - vec2(0.5, 0.), c + vec2(0.5, 0.)], t * 0.22, 0x3a3632, 0., true) }
+        line(&mut m, &[at(L - 0.02, 0.034, H + 0.012), at(L - 0.005, 0.07, H + 0.016), at(L, 0.09, H + 0.03)], t * 0.24, 0xd8cdbd, 0., true);
         m.mesh
     }
 }
@@ -110,17 +110,41 @@ impl Pen {
         }
     }
     fn stitch(&mut self, a: u32, b: u32, r: u32) { for j in 0..r - 1 { self.mesh.add_triangle(a + j, b + j, a + j + 1); self.mesh.add_triangle(b + j, b + j + 1, a + j + 1) } }
-    /// Polígono convexo.
-    fn fill(&mut self, q: &[Pos2; 4], c: Color32) {
-        let area: f32 = (0..4).map(|i| { let (a, b) = (q[i], q[(i + 1) % 4]); a.x * b.y - b.x * a.y }).sum(); let s = area.signum() * self.soft / 2.;
-        let out: Vec<Vec2> = (0..4).map(|i| {
-            let e = |a: Pos2, b: Pos2| { let d = (b - a).normalized(); vec2(d.y, -d.x) }; let (a, b) = (e(q[(i + 3) % 4], q[i]), e(q[i], q[(i + 1) % 4])); let m = (a + b).normalized(); m / m.dot(a).max(0.4) * s
+    /// Polígono convexo, com uma cor em cada canto.
+    fn fill(&mut self, q: &[Pos2], c: &[Color32]) {
+        let n = q.len(); let area: f32 = (0..n).map(|i| { let (a, b) = (q[i], q[(i + 1) % n]); a.x * b.y - b.x * a.y }).sum(); let s = area.signum() * self.soft / 2.;
+        let out: Vec<Vec2> = (0..n).map(|i| {
+            let e = |a: Pos2, b: Pos2| { let d = (b - a).normalized(); vec2(d.y, -d.x) }; let (a, b) = (e(q[(i + n - 1) % n], q[i]), e(q[i], q[(i + 1) % n])); let m = (a + b).normalized(); m / m.dot(a).max(0.4) * s
         }).collect();
-        let first = self.mesh.vertices.len() as u32;
-        for i in 0..4 { self.dot(q[i] - out[i], c); self.dot(q[i] + out[i], Color32::TRANSPARENT); }
-        self.mesh.add_triangle(first, first + 2, first + 4); self.mesh.add_triangle(first, first + 4, first + 6);
-        for i in 0..4 { let j = (i + 1) % 4; self.mesh.add_triangle(first + i * 2, first + i * 2 + 1, first + j * 2); self.mesh.add_triangle(first + i * 2 + 1, first + j * 2 + 1, first + j * 2) }
+        let first = self.mesh.vertices.len() as u32; let n = n as u32;
+        for ((p, o), c) in q.iter().zip(&out).zip(c) { self.dot(*p, *c); self.dot(*p + *o * 1.7, Color32::TRANSPARENT); } // a borda suave fica toda por fora: peça fina não vira do avesso
+        for i in 1..n - 1 { self.mesh.add_triangle(first, first + i * 2, first + i * 2 + 2) }
+        for i in 0..n { let j = (i + 1) % n; self.mesh.add_triangle(first + i * 2, first + i * 2 + 1, first + j * 2); self.mesh.add_triangle(first + i * 2 + 1, first + j * 2 + 1, first + j * 2) }
     }
+    /// Peça torneada: anéis em volta do eixo do braço, do mais longe ao mais perto. `prof` diz onde fica cada anel e o raio dele.
+    fn lathe(&mut self, prof: &[(f32, f32)], at: impl Fn(f32, f32, f32) -> Pos2, ink: impl Fn(Rgb) -> Color32, edge: f32) {
+        const N: usize = 40; let turn = |i: usize| i as f32 / N as f32 * std::f32::consts::TAU;
+        let ring = |q: (f32, f32)| -> Vec<Pos2> { (0..N).map(|i| at(q.0, q.1 * turn(i).cos(), q.1 * turn(i).sin())).collect() };
+        for w in prof.windows(2) {
+            let (a, b) = (ring(w[0]), ring(w[1])); let k = 1. - ((w[0].1 - w[1].1) / (w[1].0 - w[0].0).max(0.004) * 0.5).clamp(-0.1, 0.3); // um cone pega menos teto
+            let color: Vec<Color32> = (0..N).map(|i| ink(steel(turn(i).to_degrees()).map(|v| v * k))).collect();
+            let seen: Vec<_> = (0..N).filter_map(|i| { let j = (i + 1) % N; let (u, v) = (b[i] - a[i], a[j] - a[i]); (u.x * v.y - u.y * v.x > 0.).then_some((i, j)) }).collect();
+            // primeiro a borda suave, depois os gomos sem emenda por cima
+            for &(i, j) in &seen { self.fill(&[a[i], b[i], b[j], a[j]], &[color[i], color[i], color[j], color[j]]) }
+            for &(i, j) in &seen { let f = self.mesh.vertices.len() as u32; for (p, c) in [(a[i], i), (b[i], i), (b[j], j), (a[j], j)] { self.dot(p, color[c]); } self.mesh.add_triangle(f, f + 1, f + 2); self.mesh.add_triangle(f, f + 2, f + 3) }
+        }
+        // a face da frente, com o fio de luz da quina
+        let mut p = ring(prof[prof.len() - 1]); let (lo, hi) = p.iter().fold((p[0], p[0]), |(a, b), q| (a.min(*q), b.max(*q))); let d = hi - lo;
+        let c: Vec<Color32> = p.iter().map(|q| ink(mix(hex(0xb5ada3), hex(0x5a544e), (*q - lo).dot(d) / d.length_sq().max(1e-6)))).collect();
+        self.fill(&p, &c); p.push(p[0]); self.line(&p, edge, ink(hex(0xcdc5ba)), false);
+    }
+}
+
+/// O metal das peças torneadas: a cor sai da direção para onde cada ponto olha (90 é o teto, 0 é quem vê).
+fn steel(deg: f32) -> Rgb {
+    const S: [(f32, u32); 11] = [(-90., 0x282421), (-45., 0x423a34), (-15., 0x786a5e), (8., 0x3e3834), (30., 0x5c5651), (52., 0xbeb6ad), (66., 0xfaf4ea), (80., 0xcec6bd), (110., 0x8e8780), (150., 0x544f4b), (270., 0x282421)];
+    let d = if deg > 270. { deg - 360. } else { deg }; let i = S.iter().position(|s| s.0 >= d).unwrap_or(S.len() - 1).max(1);
+    mix(hex(S[i - 1].1), hex(S[i].1), ((d - S[i - 1].0) / (S[i].0 - S[i - 1].0)).clamp(0., 1.))
 }
 
 #[cfg(test)]

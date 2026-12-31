@@ -10,13 +10,16 @@ Um tema é **uma foto e uma lista de posições**. Nunca tem programa dentro. É
 
 ## O que está pronto no Mac
 
-- **Editor** em Visual › Tema › Criar tema, com três passos: Foto, Peças e Pronto. A sala de verdade aparece embaixo das alças e muda durante o arrasto.
+- **Editor** em Visual › Tema › Criar tema, com três passos: Foto, Peças e Salvar. A foto entra com ⌘V, arrastando ou por arquivo. A sala de verdade aparece embaixo das alças e muda durante o arrasto.
 - **Encaixe do disco.** A pessoa veste um contorno na borda do vinil (dois lados, alto e base) e põe um ponto no pino. O app tira daí a câmera inteira, e a conta é exata. Se a foto tem vinil e papéis brancos, o app acha as bordas sozinho e a pessoa só confere.
 - **Foto sem toca-discos também serve.** O app pinta o vinil, a base do braço e as capas.
 - **Salvar, exportar, abrir, instalar.** Um `.disckotheme` abre com dois cliques. Antes de instalar aparecem nome, autor e licença.
 - **Temas nos lugares de sempre**: Ajustes, barra e menu. Botão direito nos Ajustes edita ou manda para o Lixo.
 - **Recarrega sozinho** quando a foto ou o `theme.json` muda na pasta. Testado com o editor aberto; a sala usa o mesmo mecanismo, mas ainda não foi testada assim.
-- **Pedidos para IA.** A pessoa escreve a ideia, escolhe as peças e copia o pedido pronto. Há também um molde, um desenho com cada peça no lugar, para anexar. O app não chama nenhuma IA e não guarda chave.
+- **Dois temas já vêm no app**: Casa na árvore e Nave, em `nativo/temas`. Não dá para mudá-los, mas dá para editar uma cópia.
+- **Cor da letra** escolhida por tema.
+- **Marcas de cor.** O pedido manda a IA pintar as capas de rosa `#FF00FF`, o disco de verde `#00FF00` e a base do braço de azul `#0000FF`, sempre chapados. O app acha as marcas, encaixa cada peça (com quantas capas houver na prateleira) e apaga a cor.
+- **Pedidos para IA.** A pessoa escreve a ideia, escolhe quantas capas quer na prateleira e copia o pedido e o molde, um desenho com cada peça no lugar. O app não chama nenhuma IA e não guarda chave.
 
 Nos dois testes com um gerador de imagem, a casa na árvore (pedido com molde) saiu quase encaixada na primeira tentativa. A nave, sem toca-discos de propósito, ficou boa com o disco pintado pelo app.
 
@@ -31,7 +34,7 @@ Uma pasta com `theme.json` e imagens. O `.disckotheme` é um zip dela.
   "author": { "name": "Ana", "link": "https://exemplo.com" },
   "license": "CC-BY-4.0", "source": "ai",
   "mood": "night", "weather": "none",
-  "colors": { "swatch": ["#ffb060", "#3a2015"], "light": "#ffa145" },
+  "colors": { "swatch": ["#ffb060", "#3a2015"], "light": "#ffa145", "lyrics": "#ffe9c8" },
   "wide": {
     "image": "wide.jpg", "size": [2720, 1530],
     "record": { "center": [979, 1120], "width": 307, "depth": 100, "skew": -35, "perspective": 0.14, "rise": 294, "riseShrink": 0.02, "painted": false },
@@ -55,6 +58,7 @@ Uma pasta com `theme.json` e imagens. O `.disckotheme` é um zip dela.
 
 - `painted: true`: a foto não tem aquilo, e o app pinta. `blank: true`: há um papel branco, e a capa herda a luz dele.
 - Em `record`, `width` é meia largura; `depth` e `skew` levam do centro à borda da frente; `perspective` é quanto o fundo encolhe; `rise` e `riseShrink` são a altura. O editor calcula tudo.
+- `colors.lyrics`: cor da letra. Sem o campo, o app escolhe.
 - `shelf.float: true`: não há prateleira na foto, e as capas boiam de leve no ar. Sem o campo, ficam paradas.
 - A fila usa a prateleira, como hoje. Um lugar só para ela ficaria para a versão 2.
 - Campo desconhecido é ignorado. `version` maior é recusada com o aviso de atualizar o app.
@@ -68,7 +72,7 @@ O zip tem até 40 MB e 64 arquivos, e até 40 MB aberto. Cada imagem tem até 20
 - `Discko --theme-proof`: as 6 cenas de hoje viram pacote e voltam. São 420 peças comparadas byte a byte, **0 diferentes**.
 - Janela inteira, app original contra app novo e contra o pacote (4 cenas, 2 formatos): diferença máxima de 3 níveis em 255, em até 111 canais de cor de uma imagem com milhões. O app original varia de modo parecido entre duas execuções.
 - `python3 testes/temas.py build/Discko.app/Contents/MacOS/Discko`: cerca de 100 pacotes quebrados ou maliciosos e 200 com bytes ao acaso. Nenhum derrubou o app, e todo pacote ruim montado à mão foi recusado com mensagem.
-- `Discko --theme-fit`: desencaixa e reencaixa as peças das fotos do app. O erro chega a 20 pixels na capa e 31 no disco, em fotos de 1530 e 2720 de largura. É um bom começo, não o fim: por isso as alças.
+- `Discko --theme-fit`: desencaixa e reencaixa as peças das fotos do app. O erro chega a 5 pixels na capa e 31 no disco, em fotos de 1530 e 2720 de largura. É um bom começo, não o fim: por isso as alças.
 
 Também existem `--theme-check`, `--theme-export`, `--theme-pack`, `--theme-install`, `--theme-guide` e `--theme-prompt`.
 

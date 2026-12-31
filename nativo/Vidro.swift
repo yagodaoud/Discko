@@ -88,6 +88,9 @@ final class Toggle: NSView {
         }
         knob.frame = to; rail.backgroundColor = color
     }
+    /// Acerta a posição sem avisar ninguém.
+    func set(_ v: Bool) { if v != on { on = v; show(true) } }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
     func flip() { on.toggle(); show(true); act(on) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with e: NSEvent) {}

@@ -42,10 +42,14 @@ struct Pack {
     var mood = "night", weather = "none", swatch = [0xffb060, 0x3a2015]
     /// Cor do brilho; sem ela, o âmbar de sempre.
     var light: Int?
+    /// Cor da letra na parede; sem ela, um branco puxado para a luz da cena.
+    var ink: Int?
     var room: (room: Int, light: Int, strength: CGFloat)?
     var wide: Layout?, tall: Layout?
     /// De onde veio e em que versão dos arquivos: a sala refaz a cena quando isso muda.
     var home: URL?, mark = ""
+    /// Veio com o app: o nome é traduzido, e editar cria outro tema.
+    var stock = false
     /// No editor as fotos ficam abertas, para a sala acompanhar o arrasto.
     var pics: [String: CGImage] = [:]
 
@@ -93,6 +97,7 @@ extension Pack {
         mood = try r.pick("mood", ["day", "night", "rain"], "night"); weather = try r.pick("weather", ["none", "leaves", "rain"], "none")
         if let c = try r.object("colors", need: false) {
             if c.j["light"] != nil { light = try c.color("light", 0) }
+            if c.j["lyrics"] != nil { ink = try c.color("lyrics", 0) }
             if let l = c.j["swatch"] { guard let l = l as? [Any], l.count == 2 else { throw Flaw("“%@” precisa ter %@ itens.", "colors.swatch", 2) }; swatch = try l.map { try Reader.color($0, "colors.swatch") } }
             if let w = try c.object("room", need: false) { room = (try w.color("room", 0), try w.color("light", light ?? 0xffa145), try w.number("strength", 0...1)) }
         }
@@ -269,6 +274,7 @@ extension Pack {
         }
         var colors: Info = ["swatch": swatch.map(c)]
         if let light { colors["light"] = c(light) }
+        if let ink { colors["lyrics"] = c(ink) }
         if let r = room { colors["room"] = ["room": c(r.room), "light": c(r.light), "strength": n(r.strength)] as Info }
         var o: Info = ["format": Self.format, "version": Self.version, "id": id, "name": name, "mood": mood, "weather": weather, "colors": colors]
         if !author.isEmpty { o["author"] = link.isEmpty ? ["name": author] : ["name": author, "link": link] }

@@ -261,7 +261,7 @@ final class ThemeButton: NSButton {
         halo.frame = CGRect(x: bounds.midX - 23, y: 5, width: 46, height: 46); halo.cornerRadius = 23; halo.borderWidth = 2; halo.borderColor = rgba(255, 255, 255, on ? 0.95 : 0)
         dot.frame = CGRect(x: bounds.midX - 18, y: 10, width: 36, height: 36); dot.cornerRadius = 18; dot.colors = pair; dot.startPoint = .zero; dot.endPoint = CGPoint(x: 1, y: 1)
         if t.id == "auto" { dot.locations = [0.5, 0.5] }
-        if let p = t.pack, let i = Craft.thumb(p) { dot.contents = i; dot.contentsGravity = .resizeAspectFill; dot.masksToBounds = true; dot.colors = nil }
+        if let p = t.pack, let i = Craft.badge(p) { dot.contents = i; dot.contentsGravity = .resizeAspectFill; dot.masksToBounds = true; dot.colors = nil }
         dot.borderWidth = 0.5; dot.borderColor = rgba(255, 255, 255, 0.3)
         let name = NSTextField(labelWithString: t.name); name.font = .systemFont(ofSize: 11, weight: on ? .semibold : .regular); name.textColor = NSColor(white: 1, alpha: on ? 1 : 0.75); name.alignment = .center; name.lineBreakMode = .byTruncatingTail
         // nome comprido encolhe um pouco em vez de ganhar reticências; mede como se estivesse escolhido, para não mudar de tamanho

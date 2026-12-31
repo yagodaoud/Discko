@@ -150,6 +150,8 @@ final class YouTubeMusic: Source {
     private var fallbackArts: [String: String] = [:], asking = Set<String>()
     private var scannedAt = Date.distantPast, discoveredApps: [(bundle: String, url: URL)] = []
     private var lastIdlePoll = Date.distantPast
+    /// A pessoa escolheu YouTube Music nos ajustes: sem capa nem álbum, vale a escolha dela.
+    var chosen = false
 
     var bundleID: String { current?.bundle ?? installedApp?.bundle ?? "" }
     /// Há uma faixa aceita agora (tocando ou pausada).
@@ -239,7 +241,8 @@ final class YouTubeMusic: Source {
             }
             DispatchQueue.main.async {
                 for (sig, p) in updates { self.rememberProbe(sig, p) }
-                guard let chosen = Self.pick(clients, extraBundles: extras) else {
+                let trusted: (MediaClient) -> Bool = { self.chosen && (self.probes[Self.artSignature($0)]?.tries ?? 0) >= 3 }
+                guard let chosen = Self.pick(clients, extraBundles: extras, trusted: trusted) else {
                     // trocou de faixa e a capa nova ainda não chegou (~1 s): segura a anterior em vez de esvaziar a sala
                     if let cur = self.current, clients.contains(where: { $0.pid == cur.pid && Self.undecided($0, tries: self.probes[Self.artSignature($0)]?.tries ?? 0) }) {
                         return done(Self.info(from: cur, art: self.resolveArt(cur, allowFallback: false), extraBundles: extras))
@@ -381,19 +384,20 @@ final class YouTubeMusic: Source {
     }
 
     /// Decide se o cliente do MediaRemote é música e não um vídeo comum do YouTube ou outra aba.
-    static func accept(_ c: MediaClient, extraBundles: Set<String> = []) -> Bool {
+    static func accept(_ c: MediaClient, extraBundles: Set<String> = [], trusted: Bool = false) -> Bool {
         guard !c.title.isEmpty else { return false }
         if isDedicated(c.bundle, extraBundles: extraBundles) { return true }
         guard isBrowser(c.bundle), !c.artist.isEmpty else { return false }
         if c.mediaType.lowercased().contains("video") { return false }
         // Capa real 1:1 quadrada (YouTube Music envia 544x544; vídeos do YouTube enviam 16:9 ou 4:3)
         // ou álbum preenchido enquanto a capa ainda não chegou.
+        // O Zen às vezes não manda nenhum dos dois: aí só vale se a pessoa escolheu YouTube Music (trusted).
         if c.artW > 0, c.artH > 0 { return isSquare(c.artW, c.artH) }
-        return !c.album.isEmpty
+        return !c.album.isEmpty || trusted
     }
 
-    static func pick(_ clients: [MediaClient], extraBundles: Set<String> = []) -> MediaClient? {
-        let valid = clients.filter { accept($0, extraBundles: extraBundles) }
+    static func pick(_ clients: [MediaClient], extraBundles: Set<String> = [], trusted: (MediaClient) -> Bool = { _ in false }) -> MediaClient? {
+        let valid = clients.filter { accept($0, extraBundles: extraBundles, trusted: trusted($0)) }
         func score(_ c: MediaClient) -> Int {
             (c.playing ? 4 : 0) + (isDedicated(c.bundle, extraBundles: extraBundles) ? 2 : 1)
         }

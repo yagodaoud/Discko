@@ -111,7 +111,9 @@ struct Room {
 struct Theme {
     let id, title, photo: String, palette: Palette?, swatch: [Int]
     var room: Room { Room.of(photo) }
-    /// "auto" escolhe manhã ou noite; "capa" recebe a cor do álbum.
+    /// O tema automático segue a hora: manhã, fim de tarde dourado, noite.
+    static func now(_ hour: Int) -> String { (6..<16).contains(hour) ? "manha" : (16..<18).contains(hour) ? "dourada" : "noite" }
+    /// "auto" segue a hora; "capa" recebe a cor do álbum.
     static let all = [
         Theme(id: "auto", title: "Automático", photo: "noite", palette: nil, swatch: [0xf3dfb8, 0x4a2c1a]),
         Theme(id: "capa", title: "Do álbum", photo: "noite", palette: nil, swatch: [0xd8d4cc, 0x55555c]),

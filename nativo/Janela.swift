@@ -105,7 +105,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
 
     func configure() {
         let hour = Calendar.current.component(.hour, from: Date())
-        let s = scene == "auto" ? ((6..<17).contains(hour) ? "manha" : "noite") : scene
+        let s = scene == "auto" ? Theme.now(hour) : scene
         let here = targetScreen().uuid
         strip.follow(window, on: mode == "cheia" && window?.isVisible == true && view.intro == nil && !prefs.bool(forKey: "barraDoMac"))
         view.wall(mode == "fundo" ? shade(targetScreen()) : nil); desk.follow(window, on: mode == "fundo" && window?.isVisible == true)

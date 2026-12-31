@@ -42,7 +42,7 @@ pub fn current(v: &[Verse], ms: u64) -> i64 { v.partition_point(|v| v.at_ms <= m
 
 impl Wall {
     /// Devolve o instante do verso clicado e se algo ainda se mexe.
-    pub fn show(&mut self, ui: &Ui, area: Rect, size: f32, light: Rgb, day: bool, key: &str, verses: &[Verse], ms: u64, t: f64) -> (Option<u64>, bool) {
+    pub fn show(&mut self, ui: &Ui, area: Rect, size: f32, light: Rgb, day: bool, pane: bool, key: &str, verses: &[Verse], ms: u64, t: f64) -> (Option<u64>, bool) {
         let ctx = ui.ctx(); let look = (area.width(), size, ctx.pixels_per_point());
         let of = Some(print(key, verses)); let same = self.of == of; // pelo conteúdo: a lista pode vir copiada a cada quadro
         let mut cut = false;
@@ -57,7 +57,7 @@ impl Wall {
         if verses.is_empty() { self.index = None }
         self.rows.retain(|_, r| !r.gone || r.moving(t));
 
-        let warm = mix(light, [1.; 3], 0.78); let (halo, glow) = if day { (rgb(20, 30, 26), 0.6) } else { (light, 0.55) };
+        let warm = mix(light, [1.; 3], 0.78); let (halo, glow) = if pane { (rgb(6, 8, 14), 0.9) } else if day { (rgb(20, 30, 26), 0.6) } else { (light, 0.55) };
         let (mut hit, mut moving) = (None, false); let m = size * 0.5;
         for (&k, r) in &self.rows {
             moving |= r.moving(t); let [y, s, mut a] = r.now(t);
@@ -68,6 +68,7 @@ impl Wall {
                 let hot = ctx.animate_bool_with_time(id, o.hovered(), 0.18); a += (a.max(0.8) - a) * hot; // debaixo do mouse, acende um pouco
             }
             if a <= 0.004 { continue }
+            if pane { a = (a * 1.92).min(0.46 + (a - 0.24) * 0.71) } // a janela atrás tem luzes próprias: os versos apagados precisam aparecer mais
             let at = area.min + vec2(0., y); let p = ui.painter();
             if let Some(h) = &r.halo { p.image(h.id(), Rect::from_min_size(at - Vec2::splat(m * s), (r.text.size() + Vec2::splat(2. * m)) * s), UV, ink(halo, glow * a)); }
             draw(p, &r.text, at, s, ink(warm, 0.94 * a));

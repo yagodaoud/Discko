@@ -148,7 +148,7 @@ impl Stage {
         let glass = self.front.stack.last().map(|x| x.tiles.iter().fold(Rect::NOTHING, |r, t| r.union(map.rect(t.0)))).filter(|r| r.is_positive());
         if let Some(r) = glass { fall(self, r.intersect(area)); stack(&self.front) }
         let e = tempo::smooth(((t - self.light[1].1) / 1.6) as f32); let [was, now] = self.light; let lamp = |d: Rgb| mix(was.0.unwrap_or(d), now.0.unwrap_or(d), e);
-        let (seek, moving) = self.wall.show(ui, map.rect(cam.wall), ((if cam.tall { 50. } else { 46. }) * k).max(13.), lamp([1., 0.66, 0.34]), photo.room().day || photo.room().pane,
+        let (seek, moving) = self.wall.show(ui, map.rect(cam.wall), ((if cam.tall { 50. } else { 46. }) * k).max(13.), lamp([1., 0.66, 0.34]), photo.room().day, photo.room().pane,
             v.now.track.as_ref().map_or("", |t| &t.key), v.verses, (pos * 1000.) as u64, t);
         busy |= moving; let mut act = seek.map_or(Act::None, Act::Seek);
         for l in &self.shelf { stack(l) }
@@ -197,8 +197,8 @@ impl Stage {
             let left = 0.15 - (t - self.size.2); if left > 0. { ctx.request_repaint_after_secs(left as f32 + 0.005); geo = a.geo }
         }
         let theme = if v.theme == "auto" {
-            let now = chrono::Local::now(); let day = (6..17).contains(&now.hour()); let past = now.minute() * 60 + now.second();
-            ctx.request_repaint_after_secs((3601 - past.min(3600)) as f32); if day { "manha" } else { "noite" }
+            let now = chrono::Local::now(); let past = now.minute() * 60 + now.second();
+            ctx.request_repaint_after_secs((3601 - past.min(3600)) as f32); cenas::now(now.hour())
         } else { v.theme };
         let (photo, tint) = cenas::look(theme);
         let late = |since: f64| { let left = PATIENCE - (t - since); if left > 0. { ctx.request_repaint_after_secs(left as f32 + 0.01) } left <= 0. };

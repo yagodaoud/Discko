@@ -30,7 +30,7 @@ enum Tongue {
         "Papel de parede: atrás dos ícones e do Dock": "Wallpaper: behind the icons and the Dock", "Atrás dos ícones e do Dock": "Behind the icons and the Dock", "Ativar": "Turn on", "Pra sair, clique no Discko no Dock ou na barra de menus": "To exit, click Discko in the Dock or the menu bar",
         // temas
         "Automático": "Automatic", "Do álbum": "Album", "Manhã": "Morning", "Noite": "Night", "Chuva": "Rain", "Entardecer": "Sunset", "Neon": "Neon", "Floresta": "Forest", "Hora dourada": "Golden hour", "Neve": "Snow", "Cidade": "City",
-        "Manhã de dia, noite depois das 17h": "Morning by day, night after 5 PM", "A sala pega as cores do disco que está tocando": "The room takes the colors of the record that's playing",
+        "Manhã de dia, hora dourada às 16h, noite às 18h": "Morning by day, golden hour at 4 PM, night at 6 PM", "A sala pega as cores do disco que está tocando": "The room takes the colors of the record that's playing",
         // sala
         "Abrir a biblioteca e a busca": "Open library and search", "Sem letra pra essa música": "No lyrics for this song", "Abrindo o %@…": "Opening %@…", "Falta uma permissão": "Permission needed",
         "Ajustes → Privacidade e Segurança → Automação → Discko → %@": "System Settings → Privacy & Security → Automation → Discko → %@", "Escolha um disco": "Pick a record", "Clique aqui pra abrir o %@": "Click here to open %@", "Dê o play no %@ e ele toca aqui": "Press play in %@ and it plays here",

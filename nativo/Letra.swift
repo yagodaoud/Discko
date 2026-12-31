@@ -80,9 +80,11 @@ final class Lyrics {
 final class Wall: CALayer {
     private var rows: [Int: Still] = [:], heights: [Int: CGFloat] = [:], verses: [Verse] = [], index = -2
     private var ink = rgba(255, 244, 228), halo = rgba(255, 170, 80), sc: CGFloat = 2, size: CGFloat = 24
+    /// Quanto se vê do próximo verso e dos outros.
+    private var faint: (Float, Float) = (0.42, 0.24)
     override func action(forKey event: String) -> CAAction? { nil }
 
-    func dress(ink: CGColor, halo: CGColor, size: CGFloat, scale: CGFloat) { self.ink = ink; self.halo = halo; self.size = size; sc = scale; redo() }
+    func dress(ink: CGColor, halo: CGColor, size: CGFloat, scale: CGFloat, faint: (Float, Float)) { self.faint = faint; self.ink = ink; self.halo = halo; self.size = size; sc = scale; redo() }
     func set(_ v: [Verse]) { guard v != verses else { return }; verses = v; index = -2; clear() }
     /// Verso debaixo do ponto (nas coordenadas desta camada); só os que aparecem.
     func verse(at p: CGPoint) -> Int? {
@@ -97,7 +99,7 @@ final class Wall: CALayer {
         didSet {
             guard hot != oldValue else { return }
             for k in [oldValue, hot] { if let k, k != index, let l = rows[k], l.opacity > 0 {
-                let a = CABasicAnimation(keyPath: "opacity"); a.fromValue = l.presentation()?.opacity ?? l.opacity; a.duration = 0.18; l.opacity = k == hot ? 0.8 : k == index + 1 ? 0.42 : 0.24; l.add(a, forKey: "opacity")
+                let a = CABasicAnimation(keyPath: "opacity"); a.fromValue = l.presentation()?.opacity ?? l.opacity; a.duration = 0.18; l.opacity = k == hot ? 0.8 : k == index + 1 ? faint.0 : faint.1; l.add(a, forKey: "opacity")
             } }
         }
     }
@@ -119,7 +121,7 @@ final class Wall: CALayer {
         for (k, l) in rows {
             let keep = want.contains(k), s: CGFloat = k == i ? 1 : 0.78
             let to = CGPoint(x: 0, y: y[k] ?? l.position.y - size), fits = k <= i || (y[k] ?? 0) + (heights[k] ?? 0) * 0.78 <= bounds.height + 1
-            let op: Float = !keep || !fits ? 0 : k == i ? 1 : k == i + 1 ? 0.42 : 0.24
+            let op: Float = !keep || !fits ? 0 : k == i ? 1 : k == i + 1 ? faint.0 : faint.1
             if near {
                 let was = l.presentation() ?? l, fresh = l.opacity == 0
                 for (path, from) in [("position.y", fresh ? to.y + size * 0.6 : was.position.y), ("transform", was.transform), ("opacity", was.opacity)] as [(String, Any)] {

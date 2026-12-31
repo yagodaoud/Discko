@@ -32,7 +32,9 @@ impl Photo { pub fn room(self) -> &'static Room { &ROOMS[self as usize] } }
 pub struct Theme { pub id: &'static str, pub title: &'static str, pub swatch: [u32; 2], pub(crate) photo: Photo, pub(crate) tint: Tint }
 const fn theme(id: &'static str, title: &'static str, photo: Photo, tint: Tint, swatch: [u32; 2]) -> Theme { Theme { id, title, swatch, photo, tint } }
 const fn bath(room: u32, light: u32, strength: f32) -> Tint { Tint::Fixed(Palette::new(room, light, strength)) }
-/// "auto" escolhe manhã ou noite; "capa" recebe a cor do álbum.
+/// O tema automático segue a hora: manhã, fim de tarde dourado, noite.
+pub(crate) fn now(hour: u32) -> &'static str { match hour { 6..16 => "manha", 16..18 => "dourada", _ => "noite" } }
+/// "auto" segue a hora; "capa" recebe a cor do álbum.
 pub const THEMES: &[Theme] = &[
     theme("auto", "Automático", Photo::Noite, Tint::None, [0xf3dfb8, 0x4a2c1a]),
     theme("capa", "Do álbum", Photo::Noite, Tint::Album, [0xd8d4cc, 0x55555c]),
@@ -126,6 +128,8 @@ mod tests {
         assert!(go(-100, 0)[0] < c[0] && go(100, 0)[0] > c[0]); assert!(go(0, 100)[2] < c[2] && go(0, -100)[2] / go(0, -100)[0] > c[2] / c[0]);
         assert_eq!(Brush::new(Decor { bright: -100, ..Default::default() }).dab(c, [0., 0., 1.], 0.), c, "lá fora não muda");
     }
+    #[test]
+    fn automatico_segue_a_hora() { assert_eq!([5, 6, 15, 16, 17, 18, 23].map(now), ["noite", "manha", "manha", "dourada", "dourada", "noite", "noite"]); }
     #[test]
     fn clima_depende_da_foto() {
         let d = |air| Decor { air, ..Default::default() };

@@ -257,7 +257,7 @@ final class ThemeButton: NSButton {
     private let dot = CAGradientLayer(), halo = CALayer()
     func set(_ t: Theme, _ pair: [CGColor], on: Bool, _ act: @escaping () -> Void) {
         self.act = act; target = self; action = #selector(fire); isBordered = false; title = ""; wantsLayer = true; focusRingType = .none
-        setAccessibilityLabel(tr(t.title)); toolTip = t.id == "auto" ? tr("Manhã de dia, noite depois das 17h") : t.id == "capa" ? tr("A sala pega as cores do disco que está tocando") : nil
+        setAccessibilityLabel(tr(t.title)); toolTip = t.id == "auto" ? tr("Manhã de dia, hora dourada às 16h, noite às 18h") : t.id == "capa" ? tr("A sala pega as cores do disco que está tocando") : nil
         halo.frame = CGRect(x: bounds.midX - 23, y: 5, width: 46, height: 46); halo.cornerRadius = 23; halo.borderWidth = 2; halo.borderColor = rgba(255, 255, 255, on ? 0.95 : 0)
         dot.frame = CGRect(x: bounds.midX - 18, y: 10, width: 36, height: 36); dot.cornerRadius = 18; dot.colors = pair; dot.startPoint = .zero; dot.endPoint = CGPoint(x: 1, y: 1)
         if t.id == "auto" { dot.locations = [0.5, 0.5] }

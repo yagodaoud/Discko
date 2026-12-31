@@ -137,7 +137,8 @@ final class SceneView: NSView {
 
     private func fit(_ size: CGSize, _ c: Camera) -> (CGFloat, CGPoint) {
         let k = max(size.width / c.W, size.height / c.H)
-        return (k, CGPoint(x: (size.width - c.W * k) / 2, y: (size.height - c.H * k) * 0.62))
+        let o = CGPoint(x: (size.width - c.W * k) / 2, y: (size.height - c.H * k) * 0.62)
+        return (k, desk.map { c.dodge(o, k, size, $0) } ?? o)
     }
     override func layout() {
         super.layout()
@@ -152,6 +153,35 @@ final class SceneView: NSView {
         }
         bake(animated: false)
     }
+    // MARK: Papel de parede
+
+    /// Atrás dos ícones: o que a barra de menus e o Dock cobrem. nil fora do papel de parede.
+    private var desk: NSEdgeInsets?
+    func wall(_ i: NSEdgeInsets?) {
+        if i != nil, desk == nil { bar.popover?.close(); closePanel(); closeLibrary(); hover(nil); showTag(false); hush(true) } // aqui o clique não chega
+        if i == nil { murmur?.removeFromSuperlayer(); murmur = nil }
+        desk = i
+        if let p = painter, baked == bounds.size, fit(bounds.size, cam).1 != p.origin { bake(animated: visible) }
+    }
+    /// Com a sala tampada nada se mexe; na bateria, o disco gira com menos quadros; no Modo Pouca Energia, só ele gira.
+    var calm = Calm.full {
+        didSet {
+            guard calm != oldValue else { return }
+            if let t = since { angle = (angle + CGFloat((CACurrentMediaTime() - t) / turn) * 2 * .pi).truncatingRemainder(dividingBy: 2 * .pi); since = nil; spin.removeAnimation(forKey: "spin"); spin.setAffineTransform(CGAffineTransform(rotationAngle: angle)) }
+            if goal == 1, rate == 1 { spinForever() }
+            if !dozing { breathe(); wind() }; creep()
+        }
+    }
+    /// Recado curto na sala, para quem acabou de perder a barra de vista.
+    private var murmur: CALayer?
+    func whisper(_ text: String) {
+        guard let p = painter, let desk else { return }
+        let (pic, size) = chip(text, 15, 40, p.scale), l = Still(); murmur?.removeFromSuperlayer(); murmur = l
+        l.contents = pic; l.opacity = 0; l.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: (bounds.height - desk.bottom - size.height - 28).rounded(), width: size.width, height: size.height)
+        stage.addSublayer(l); fade(l, 1, 0.5)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.fade(l, 0, 1); DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { l.removeFromSuperlayer() } }
+    }
+
     // MARK: Lugar da barra
 
     /// Fração do espaço livre (0 a 1 em cada eixo); nil é o padrão, embaixo e no meio.
@@ -812,10 +842,11 @@ final class SceneView: NSView {
     }
     /// Em velocidade normal quem gira é o macOS; o app dorme.
     private func spinForever() {
+        guard calm != .still else { return }
         if let t = since { angle += CGFloat((CACurrentMediaTime() - t) / turn) * 2 * .pi }
         since = CACurrentMediaTime()
         let a = CABasicAnimation(keyPath: "transform.rotation.z"); a.fromValue = angle; a.toValue = angle + 2 * .pi; a.duration = turn; a.repeatCount = .infinity
-        a.isRemovedOnCompletion = false; a.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        a.isRemovedOnCompletion = false; a.preferredFrameRateRange = calm == .full ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) : CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
         spin.add(a, forKey: "spin")
     }
     private func wakeLink() { if link?.isPaused == true || last == 0 { last = CACurrentMediaTime() }; link?.isPaused = false }
@@ -857,7 +888,7 @@ final class SceneView: NSView {
     }
     /// O braço anda ~1 px por segundo: só redesenha quando isso apareceria na tela.
     private func creep() {
-        guard moves.isEmpty, playing, visible, let p = painter else { return }
+        guard moves.isEmpty, playing, visible, calm != .still, let p = painter else { return }
         let to = target(0); guard abs(to - armA) * cam.a * Arm.L * p.px > 0.5 else { return }
         armA = to; paintArm()
     }
@@ -868,7 +899,7 @@ final class SceneView: NSView {
 
     private func breathe() {
         glow.removeAnimation(forKey: "breathe"); glow.opacity = 0.8
-        guard look.photo != "manha", !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        guard look.photo != "manha", calm.rawValue < Calm.low.rawValue, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let a = CAKeyframeAnimation(keyPath: "opacity"); a.values = [0.55, 1, 0.8, 0.55]; a.keyTimes = [0, 0.38, 0.62, 1]; a.duration = 7; a.repeatCount = .infinity
         a.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 3); a.isRemovedOnCompletion = false
         a.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 20)
@@ -888,7 +919,7 @@ final class SceneView: NSView {
         guard let file else { weather.isHidden = true; weather.contents = nil; blowing = ""; return }
         if blowing != file { weather.contents = photo(file).flatMap { decode($0, max: file == "folhas" ? 640 : 1024) }.flatMap { i in sheet(i.width, i.height) { $0.put(i, CGRect(x: 0, y: 0, width: i.width, height: i.height)) } }; blowing = file }
         weather.isHidden = false
-        let v = max(bounds.width, bounds.height), still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let v = max(bounds.width, bounds.height), still = calm.rawValue >= Calm.low.rawValue || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         func loop(_ key: String, _ from: CGFloat, _ to: CGFloat, _ d: Double) {
             let a = CABasicAnimation(keyPath: key); a.fromValue = from; a.toValue = to; a.duration = d; a.beginTime = CACurrentMediaTime(); a.autoreverses = true; a.repeatCount = .infinity
             a.timingFunction = .init(name: .easeInEaseOut); a.isRemovedOnCompletion = false; a.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 60, preferred: 30)
@@ -1044,7 +1075,7 @@ final class SceneView: NSView {
     }
     private func wake() {
         stir()
-        if dozing || intro != nil { return }
+        if dozing || intro != nil || desk != nil { return }
         if quiet {
             placeBar(); quiet = false; bar.isHidden = false; bar.layoutSubtreeIfNeeded(); bar.time(now, duration)
             NSAnimationContext.runAnimationGroup { $0.duration = 0.3; bar.animator().alphaValue = 1; news?.isHidden = false; news?.animator().alphaValue = 1 }

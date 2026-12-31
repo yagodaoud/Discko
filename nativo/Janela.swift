@@ -4,8 +4,9 @@ import ServiceManagement
 // MARK: - Janela
 
 final class RoomWindow: NSWindow {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    /// No papel de parede ela não recebe clique nem teclado.
+    override var canBecomeKey: Bool { !ignoresMouseEvents }
+    override var canBecomeMain: Bool { !ignoresMouseEvents }
     /// O botão verde e o menu do macOS usam a mesma tela cheia do app.
     var onFull: (() -> Void)?
     override func toggleFullScreen(_ sender: Any?) { onFull?() }
@@ -27,7 +28,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
     let recents = Recents(), playlists = Playlists(), account = Account()
     private var lineOf = "", lineAt: DispatchWorkItem?
     private var line: [Info] = [] { didSet { view.setLine(line) } }
-    let jump = Jump(), updater = Updater()
+    let jump = Jump(), updater = Updater(), desk = Backdrop()
 
     var mode: String { prefs.string(forKey: "mode") ?? "janela" }
     /// Minutos com a música parada até o relógio aparecer; 0 é nunca.
@@ -58,7 +59,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
             playlists.tracks(String(uri.dropFirst(17))) { $0.map(done) ?? ask() } // primeiro o que já está no Mac
         }
         view.trackID = { [weak self] in self?.playlists.id($0, $1, cutBy: $2) }
-        place()
+        watchDesk(); place()
         player.onChange = { [weak self] s in 
             guard let self else { return }
             self.last = s
@@ -90,12 +91,14 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
     @objc func show() {
         if let w = window, w.isMiniaturized { w.deminiaturize(nil) }
         else if window?.isVisible != true { place() }
-        else if mode != "fundo" { window?.makeKeyAndOrderFront(nil) }
+        else if mode == "fundo" { leaveWall() } // no papel de parede, clicar no Dock é a saída
+        else { window?.makeKeyAndOrderFront(nil) }
         NSApp.activate(ignoringOtherApps: true)
     }
 
     func windowDidChangeOcclusionState(_ n: Notification) {
         guard let w = n.object as? NSWindow, w === window else { return }
+        if mode == "fundo" { return desk.look() }
         player.relaxed = !w.occlusionState.contains(.visible) && !prefs.bool(forKey: "crackle")
     }
 
@@ -104,6 +107,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         let s = scene == "auto" ? ((6..<17).contains(hour) ? "manha" : "noite") : scene
         let here = targetScreen().uuid
         strip.follow(window, on: mode == "cheia" && window?.isVisible == true && view.intro == nil && !prefs.bool(forKey: "barraDoMac"))
+        view.wall(mode == "fundo" ? shade(targetScreen()) : nil); desk.follow(window, on: mode == "fundo" && window?.isVisible == true)
         view.taste = Taste(prefs); view.wantsWords = prefs.bool(forKey: "letra")
         view.configure(scene: s, choice: scene, crackle: prefs.bool(forKey: "crackle"), full: mode != "janela", rest: mode == "fundo" ? 0 : Double(restMinutes) * 60,
                        displays: NSScreen.screens.map { Display(id: $0.uuid, name: $0.localizedName, frame: $0.frame, current: $0.uuid == here) })
@@ -152,7 +156,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         })
     }
 
-    @objc func toggleFull() { transition { self.prefs.set(self.mode == "janela" ? "cheia" : "janela", forKey: "mode") } }
+    @objc func toggleFull() { transition { self.prefs.set(self.mode == "cheia" ? "janela" : "cheia", forKey: "mode") } }
     func move(to uuid: String) { transition { self.prefs.set(uuid, forKey: "screen") } }
     @objc func nextScreen() {
         let all = NSScreen.screens.map(\.uuid)
@@ -199,11 +203,11 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         if mode == "fundo" {
             win.level = .init(Int(CGWindowLevelForKey(.desktopWindow)) + 1)
             win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-            win.ignoresMouseEvents = true
+            win.ignoresMouseEvents = true; win.canHide = false // "Ocultar outros" não leva o papel de parede junto
         } else if windowed {
             win.collectionBehavior = [.fullScreenPrimary]
         }
-        view.autoresizingMask = [.width, .height]
+        view.autoresizingMask = [.width, .height]; view.wall(mode == "fundo" ? shade(screen) : nil)
         view.frame = NSRect(origin: .zero, size: frame.size)
         win.contentView = view
         win.setFrame(frame, display: true)
@@ -298,6 +302,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         case "transfer": if let text { player.send(.transfer(text)) }
         case "words": toggleWords()
         case "toggleFull": toggleFull()
+        case "wall": toggleWall()
         case "nextScreen": nextScreen()
         case "screen": if let text, NSScreen.screens.contains(where: { $0.uuid == text }) { move(to: text) }
         case "scene": if let text { prefs.set(text, forKey: "scene"); configure() }
@@ -348,10 +353,12 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let m = NSMenu(); playback(m); m.addItem(.separator())
-        add(mode == "cheia" ? "Sair da tela cheia" : "Tela cheia", #selector(toggleFull), to: m)
+        if updater.step == .ready { add("Atualização disponível", #selector(update), to: m) }
+        add(mode == "cheia" ? "Sair da tela cheia" : "Tela cheia", #selector(toggleFull), to: m); wallItem(m)
         return m
     }
 
+    private func wallItem(_ m: NSMenu) { add(mode == "fundo" ? "Sair do papel de parede" : "Papel de parede", #selector(toggleWall), to: m) }
     private func playback(_ menu: NSMenu, keys: Bool = false) {
         if last["status"] as? String == "track" {
             menu.addItem(withTitle: "\(last["title"] ?? "") · \(last["artist"] ?? "")", action: nil, keyEquivalent: "")
@@ -368,7 +375,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         let sc = sub("Tema", in: menu)
         for t in Theme.all { add(t.title, #selector(setScene), t.id, on: scene == t.id, to: sc) }
         let mo = sub("Exibição", in: menu)
-        for (t, v) in [("Janela", "janela"), ("Tela cheia", "cheia"), ("Fundo da mesa (atrás dos ícones)", "fundo")] { add(t, #selector(setMode), v, on: mode == v, to: mo) }
+        for (t, v) in [("Janela", "janela"), ("Tela cheia", "cheia"), ("Papel de parede (atrás dos ícones)", "fundo")] { add(t, #selector(setMode), v, on: mode == v, to: mo) }
         add("Letra na parede", #selector(toggleWords), on: prefs.bool(forKey: "letra"), to: menu)
         if mode != "fundo" { add("Mostrar o relógio agora", #selector(restNow), to: menu) }
         let mon = sub("Monitor", in: menu), current = targetScreen().uuid
@@ -382,12 +389,12 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         case tr("Reprodução"):
             playback(menu, keys: true); menu.addItem(.separator()); crackle(); sources(menu)
         case tr("Visual"):
-            add(mode == "cheia" ? "Sair da tela cheia" : "Tela cheia", #selector(toggleFull), key: "f", mods: [.command, .control], to: menu)
+            add(mode == "cheia" ? "Sair da tela cheia" : "Tela cheia", #selector(toggleFull), key: "f", mods: [.command, .control], to: menu); wallItem(menu)
             add("Próximo monitor", #selector(nextScreen), key: "m", mods: [.command, .shift], to: menu)
             menu.addItem(.separator()); looks(menu)
         default:
             if updater.step == .ready { add("Atualização disponível", #selector(update), to: menu); menu.addItem(.separator()) }
-            playback(menu); menu.addItem(.separator())
+            playback(menu); menu.addItem(.separator()); wallItem(menu)
             add(window?.isVisible == true ? "Esconder" : "Mostrar", #selector(toggle), to: menu)
             sources(menu); looks(menu); menu.addItem(.separator()); crackle()
             add("Abrir ao iniciar o Mac", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled, to: menu)
@@ -406,12 +413,12 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
     @objc func toggle() { if window?.isVisible == true { window?.orderOut(nil); configure() } else { show() } }
     @objc func closeWindow() { if NSApp.keyWindow === window { window?.orderOut(nil); configure() } else { NSApp.keyWindow?.performClose(nil) } }
     @objc func setScene(_ i: NSMenuItem) { prefs.set(i.representedObject, forKey: "scene"); configure() }
-    @objc func setMode(_ i: NSMenuItem) { let v = i.representedObject; transition { self.prefs.set(v, forKey: "mode") } }
+    @objc func setMode(_ i: NSMenuItem) { let v = i.representedObject as? String; if v == mode { return }; if v == "fundo" { return enterWall() }; transition { self.prefs.set(v, forKey: "mode") } }
     @objc func setScreen(_ i: NSMenuItem) { if let v = i.representedObject as? String { move(to: v) } }
     @objc func toggleCrackle() { prefs.set(!prefs.bool(forKey: "crackle"), forKey: "crackle"); configure() }
     @objc func restNow() { if window?.isVisible != true { place() }; view.restNow() }
     @objc func toggleWords() { prefs.set(!prefs.bool(forKey: "letra"), forKey: "letra"); configure() }
-    @objc func search() { if mode == "fundo" { return NSSound.beep() }; show(); view.openLibrary(search: true) }
+    @objc func search() { front { self.view.openLibrary(search: true) } }
     /// A abertura e os ajustes vivem na sala: ela precisa estar na frente e aceitar o mouse.
     private func front(_ then: @escaping () -> Void) {
         if mode == "fundo" { transition { self.prefs.set("janela", forKey: "mode") }; DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.show(); then() } } else { show(); then() }

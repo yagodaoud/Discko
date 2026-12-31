@@ -101,10 +101,11 @@ impl Core {
     fn pick(&self) -> Option<String> {
         if let Some(c) = &self.choice { return Some(c.clone()); }
         let id = |a: &App| a.r.id.clone();
-        let playing = |video: bool| self.apps.iter().filter(move |a| {
-            a.r.video == video && a.r.play.playing && a.began > self.quiet && a.r.play.track.as_ref().is_some_and(|t| !video || !(t.title.is_empty() || t.artist.is_empty()))
+        // No automático, vídeo/aba comum de navegador nunca toma o prato; só apps de música ou abas reconhecidas como música (`video == false`).
+        let playing = self.apps.iter().filter(|a| {
+            !a.r.video && a.r.play.playing && a.began > self.quiet && a.r.play.track.is_some()
         }).max_by_key(|a| a.began);
-        if let Some(a) = playing(false).or_else(|| playing(true)) { return Some(id(a)); }
+        if let Some(a) = playing { return Some(id(a)); }
         // ninguém tocando: fica o último, mesmo fechado
         let current = self.current.as_deref();
         if self.showing().is_some_and(|r| !r.video) || self.resting().is_some() { return self.current.clone(); }
@@ -112,7 +113,7 @@ impl Core {
         let with = |a: &&App| a.r.play.track.is_some() && !a.r.video;
         self.apps.iter().filter(with).find(|a| Some(a.r.id.as_str()) == held).or_else(|| self.apps.iter().find(with)).map(id)
             .or_else(|| held.map(Into::into))
-            .or_else(|| self.apps.iter().find(|a| Some(a.r.id.as_str()) == current && a.r.play.track.is_some()).map(id))
+            .or_else(|| self.apps.iter().find(|a| Some(a.r.id.as_str()) == current && a.r.play.track.is_some() && !a.r.video).map(id))
             .or_else(|| self.apps.iter().find(|a| !a.r.video).map(id))
     }
 
@@ -227,16 +228,18 @@ mod tests {
         let t = Instant::now(); let mut c = Core::default();
         c.update(app("spotify", "a", true, t), t);
         c.update(app("chrome", "video", true, t), t); assert_eq!(title(&c, t), "a");
+        // escolher manualmente o navegador ainda funciona
         c.choose(Some("chrome".into())); assert_eq!(title(&c, t), "video"); c.choose(None);
-        // pausar no Discko não entrega a sala para o vídeo que já tocava
+        // vídeo comum nunca toma o prato no automático, nem com música pausada nem sem nada
         c.sent(Command::PlayPause, t); c.update(app("spotify", "a", false, t), t); assert_eq!(title(&c, t), "a");
-        // mas um vídeo que começa sozinho entra, e sai quando para
-        c.update(app("chrome", "video", false, t), t); c.update(app("chrome", "video", true, t), t); assert_eq!(title(&c, t), "video");
-        c.update(app("chrome", "video", false, t), t); assert_eq!(title(&c, t), "a");
-        let mut c = Core::default(); let mut v = app("chrome", "video", true, t); v.play.track.as_mut().unwrap().artist.clear();
-        c.update(v, t); assert_eq!(title(&c, t), "");
-        // o vídeo nunca vira a última faixa guardada
-        c.update(app("chrome", "video", true, t), t); assert_eq!(title(&c, t), "video"); assert!(c.held().is_none());
+        c.update(app("chrome", "video", false, t), t); c.update(app("chrome", "video", true, t), t); assert_eq!(title(&c, t), "a");
+        let mut c = Core::default();
+        c.update(app("chrome", "video", true, t), t); assert_eq!(title(&c, t), ""); assert!(c.held().is_none());
+        // mas YouTube Music numa aba (já classificada com video=false) ganha de um app pausado
+        let mut c = Core::default();
+        c.update(app("spotify", "a", false, t), t);
+        let mut zen = app("F0DC299D809B9700", "musica", true, t); zen.video = false;
+        c.update(zen, t); assert_eq!(title(&c, t), "musica");
     }
     #[test]
     fn closing_only_pauses() {

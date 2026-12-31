@@ -1,11 +1,11 @@
 //! Achar, abrir e trazer para a frente o programa de um app de música no Windows.
 use crate::apps;
-use std::{ffi::c_void, path::Path};
+use std::{collections::HashMap, ffi::c_void, path::Path, sync::OnceLock};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, HWND, LPARAM, WPARAM},
         Storage::Packaging::Appx::GetPackageFamilyName,
-        System::{Com::*, Diagnostics::ToolHelp::*, Threading::*},
+        System::{Com::*, Diagnostics::ToolHelp::*, Registry::*, Threading::*},
         UI::{Shell::ShellExecuteW, WindowsAndMessaging::*},
     },
     core::{BOOL, HSTRING, PCWSTR, PWSTR, w},
@@ -26,11 +26,46 @@ fn family(pid: u32) -> Option<String> {
     unsafe { (GetPackageFamilyName(p.0, &mut n, Some(PWSTR(buf.as_mut_ptr()))) == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&buf[..(n as usize).saturating_sub(1)])) }
 }
 
-/// O programa `exe` (nome do arquivo) é o do app `id`?
+/// Navegadores Gecko (Firefox, Zen...) registram o hash da pasta de instalação em TaskBarIDs.
+fn gecko_dir(id: &str) -> Option<&'static str> {
+    static MAP: OnceLock<HashMap<String, String>> = OnceLock::new();
+    let map = MAP.get_or_init(|| {
+        let mut out = HashMap::new();
+        for root in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+            unsafe {
+                let mut key = HKEY::default();
+                if RegOpenKeyExW(root, w!("SOFTWARE\\Mozilla\\Firefox\\TaskBarIDs"), Some(0), KEY_READ, &mut key) != ERROR_SUCCESS { continue; }
+                let (mut idx, mut name, mut data) = (0u32, [0u16; 512], [0u8; 256]);
+                loop {
+                    let (mut nlen, mut dlen, mut kind) = (name.len() as u32, data.len() as u32, 0u32);
+                    let r = RegEnumValueW(key, idx, Some(PWSTR(name.as_mut_ptr())), &mut nlen, None, Some(&mut kind), Some(data.as_mut_ptr()), Some(&mut dlen));
+                    if r != ERROR_SUCCESS { break; }
+                    if kind == REG_SZ.0 && dlen >= 2 {
+                        let dir = String::from_utf16_lossy(&name[..nlen as usize]);
+                        let wslice = std::slice::from_raw_parts(data.as_ptr() as *const u16, (dlen as usize) / 2);
+                        let end = wslice.iter().position(|&c| c == 0).unwrap_or(wslice.len());
+                        let val = String::from_utf16_lossy(&wslice[..end]).to_lowercase();
+                        if !val.is_empty() && !dir.is_empty() { out.entry(val).or_insert_with(|| dir.to_lowercase()); }
+                    }
+                    idx += 1;
+                }
+                let _ = RegCloseKey(key);
+            }
+        }
+        out
+    });
+    let base = id.split(';').next().unwrap_or(id).to_lowercase();
+    map.get(&base).map(String::as_str)
+}
+
+/// O programa `exe` (nome do arquivo ou caminho completo) é o do app `id`?
 fn same(id: &str, exe: &str) -> bool {
-    let (id, exe) = (apps::stem(id).to_lowercase(), apps::stem(exe).to_lowercase());
-    // o Firefox se apresenta por um número; outros, por "com.editora.App"
-    if id == "308046b0af4a39cb" { return exe == "firefox"; }
+    let base = id.split(';').next().unwrap_or(id);
+    if let Some(dir) = gecko_dir(base) && exe.to_lowercase().starts_with(dir) { return true; }
+    let (id, exe) = (apps::stem(base).to_lowercase(), apps::stem(exe).to_lowercase());
+    // Firefox e Zen se apresentam por um hash de 16 caracteres hexadecimais
+    if id == "308046b0af4a39cb" || id == "e7cf176e110c211b" { return exe == "firefox"; }
+    if id == "f0dc299d809b9700" { return exe == "zen"; }
     id == exe || id.rsplit('.').next() == Some(&*exe) || id.split('.').next() == Some(&*exe)
 }
 /// O processo é do app `id`?
@@ -40,18 +75,44 @@ pub fn belongs(id: &str, pid: u32) -> bool {
 /// Os processos do app, do sistema todo.
 pub fn find(id: &str) -> Vec<u32> {
     let mut out = vec![];
+    let has_dir = !id.contains('!') && gecko_dir(id).is_some();
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map(Owned) else { return out };
         let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
         let mut more = Process32FirstW(snap.0, &mut e).is_ok();
         while more {
             let end = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
-            let ok = if id.contains('!') { belongs(id, e.th32ProcessID) } else { same(id, &String::from_utf16_lossy(&e.szExeFile[..end])) };
+            let ok = if id.contains('!') || has_dir { belongs(id, e.th32ProcessID) } else { same(id, &String::from_utf16_lossy(&e.szExeFile[..end])) };
             if ok { out.push(e.th32ProcessID); }
             more = Process32NextW(snap.0, &mut e).is_ok();
         }
     }
     out
+}
+
+/// Confere se alguma janela visível do navegador está com a aba do YouTube Music à frente (não guarda nem imprime o título).
+pub fn has_ytm_window(id: &str) -> bool {
+    let pids = find(id);
+    if pids.is_empty() { return false; }
+    struct Look<'a> { pids: &'a [u32], hit: bool }
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        unsafe {
+            let look = &mut *(l.0 as *mut Look); let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if look.pids.contains(&pid) && IsWindowVisible(h).as_bool() && GetWindow(h, GW_OWNER).is_err() {
+                let mut buf = [0u16; 512];
+                let n = GetWindowTextW(h, &mut buf);
+                if n > 0 && String::from_utf16_lossy(&buf[..n as usize]).contains("YouTube Music") {
+                    look.hit = true;
+                    return false.into();
+                }
+            }
+        }
+        true.into()
+    }
+    let mut look = Look { pids: &pids, hit: false };
+    unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut look as *mut Look as *mut c_void as isize)); }
+    look.hit
 }
 
 /// A janela principal: a de cima entre as visíveis e com título.

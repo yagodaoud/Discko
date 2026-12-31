@@ -21,7 +21,7 @@ fn wait<T: RuntimeType + 'static>(op: Result<IAsyncOperation<T>>) -> Option<T> {
     op.GetResults().ok()
 }
 
-struct App { id: String, session: Session, tokens: [i64; 3], launch: String, track: Option<Track>, clock: Option<Clock>, cover: Cover, raw: Option<Raw>, volume: Volume }
+struct App { id: String, session: Session, tokens: [i64; 3], launch: String, track: Option<Track>, clock: Option<Clock>, cover: Cover, raw: Option<Raw>, volume: Volume, start_ms: u64 }
 /// Pausado há um tempo, o app solta a saída de som e o volume some do Windows: vale o último, e o que a pessoa
 /// escolher nesse meio tempo é aplicado quando ela voltar.
 #[derive(Clone, Copy, Default)]
@@ -85,13 +85,14 @@ impl System for Real {
             Act::Open => { if !process::front(id) && let Some(a) = app { process::start(&a.launch, "", false); } return; }
             _ => {}
         }
-        let Some(s) = app.map(|a| &a.session) else { return };
+        let Some(a) = app else { return };
+        let s = &a.session;
         let _: Option<bool> = match act {
             Act::Play => wait(s.TryPlayAsync()),
             Act::Pause => wait(s.TryPauseAsync()),
             Act::Next => wait(s.TrySkipNextAsync()),
             Act::Previous => wait(s.TrySkipPreviousAsync()),
-            Act::Seek(ms) => wait(s.TryChangePlaybackPositionAsync(*ms as i64 * 10_000)),
+            Act::Seek(ms) => wait(s.TryChangePlaybackPositionAsync((*ms + a.start_ms) as i64 * 10_000)),
             Act::Shuffle(on) => wait(s.TryChangeShuffleActiveAsync(*on)),
             Act::Repeat(m) => wait(s.TryChangeAutoRepeatModeAsync(match m { Repeat::Off => Mode::None, Repeat::All => Mode::List, Repeat::One => Mode::Track })),
             _ => None,
@@ -134,8 +135,8 @@ impl Real {
             // a lista muda quando qualquer app abre: o que já se sabia deste continua valendo
             let was = old.iter().position(|o| o.id == id).map(|i| old.swap_remove(i));
             let launch = was.as_ref().map(|w| w.launch.clone()).unwrap_or_else(|| if id.contains('!') { id.clone() } else { process::find(&id).first().and_then(|p| process::path(*p)).unwrap_or_else(|| id.clone()) });
-            let (track, clock, cover, raw, volume) = was.map(|mut w| (w.track.take(), w.clock.take(), std::mem::take(&mut w.cover), w.raw.take(), w.volume)).unwrap_or_default();
-            self.apps.push(App { id, session: s, tokens, launch, track, clock, cover, raw, volume });
+            let (track, clock, cover, raw, volume, start_ms) = was.map(|mut w| (w.track.take(), w.clock.take(), std::mem::take(&mut w.cover), w.raw.take(), w.volume, w.start_ms)).unwrap_or_default();
+            self.apps.push(App { id, session: s, tokens, launch, track, clock, cover, raw, volume, start_ms });
         }
         Ok(())
     }
@@ -149,6 +150,7 @@ impl Real {
         let ms = |t: Result<windows::Foundation::TimeSpan>| t.map_or(0, |t| (t.duration / 10_000).max(0) as u64);
         let time = a.session.GetTimelineProperties().ok();
         let start = time.as_ref().map_or(0, |t| ms(t.StartTime()));
+        a.start_ms = start;
         let end = time.as_ref().map_or(0, |t| ms(t.EndTime()).saturating_sub(start));
         // a duração mudou: é outra faixa, e o aviso do título vem logo atrás
         let full = full || a.track.as_ref().is_none_or(|t| t.duration_ms != end);
@@ -156,6 +158,7 @@ impl Real {
             let text = |h: Result<windows::core::HSTRING>| h.map(|h| h.to_string_lossy().trim().to_string()).unwrap_or_default();
             let (title, mut artist, album) = (text(p.Title()), text(p.Artist()), text(p.AlbumTitle()));
             if artist.is_empty() { artist = text(p.AlbumArtist()); }
+            artist = apps::clean_artist(&artist);
             if title.is_empty() { a.track = None; } else {
                 let key = [&*title, &artist, &album].join("\t");
                 if a.cover.wants(&key, Instant::now()) {
@@ -174,7 +177,13 @@ impl Real {
         let info = a.session.GetPlaybackInfo().ok()?;
         let playing = info.PlaybackStatus().ok()? == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
         let can = info.Controls().ok();
-        let video = about.video || info.PlaybackType().and_then(|t| t.Value()).is_ok_and(|t| t == windows::Media::MediaPlaybackType::Video);
+        // Uma aba de navegador tocando YouTube Music (capa quadrada 1:1, álbum ou aba ativa do YouTube Music) vale como música
+        let browser_music = about.video && a.track.as_ref().is_some_and(|t| {
+            let sq = match &t.art { Art::Bytes(b) => apps::art_is_square(b), _ => None };
+            let ytm_win = sq != Some(true) && process::has_ytm_window(&a.id);
+            apps::is_browser_music(t, None, sq, ytm_win)
+        });
+        let video = if browser_music { false } else { about.video || info.PlaybackType().and_then(|t| t.Value()).is_ok_and(|t| t == windows::Media::MediaPlaybackType::Video) };
         let (mut position_ms, mut at) = (0, Instant::now());
         if let (Some(t), Some(track)) = (time, &mut a.track) {
             track.duration_ms = end;

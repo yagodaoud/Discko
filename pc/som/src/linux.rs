@@ -121,7 +121,14 @@ impl Real {
         let about = apps::about(&a.id, &a.title);
         let meta: Dict = p.get("Metadata").and_then(|v| v.try_clone().ok()).and_then(|v| v.try_into().ok()).unwrap_or_default();
         let status = text(&p, "PlaybackStatus");
+        let url = text(&meta, "xesam:url");
         let track = track(&meta);
+        let browser_music = about.video && track.as_ref().is_some_and(|t| {
+            let sq = match &t.art { Art::File(f) => std::fs::read(f).ok().and_then(|b| apps::art_is_square(&b)), _ => None };
+            apps::is_browser_music(t, (!url.is_empty()).then_some(url.as_str()), sq, false)
+        });
+        let video = about.video && !browser_music;
+        let app_name = if browser_music && url.to_lowercase().contains("music.youtube.com") { "YouTube Music".into() } else { about.name };
         a.trackid = meta.get("mpris:trackid").and_then(path);
         let key = track.as_ref().map(|t| t.key.clone()).unwrap_or_default();
         // logo depois de trocar, muitos players ainda contam o tempo e a duração da anterior
@@ -134,9 +141,9 @@ impl Real {
             shuffle: flag(&p, "Shuffle").filter(|_| control),
             repeat: p.contains_key("LoopStatus").then(|| match text(&p, "LoopStatus").as_str() { "Track" => Repeat::One, "Playlist" => Repeat::All, _ => Repeat::Off }).filter(|_| control),
             can_seek: control && flag(&p, "CanSeek").unwrap_or(false) && a.trackid.is_some() && track.as_ref().is_some_and(|t| t.duration_ms > 0),
-            track, app: about.name, spotify: about.spotify,
+            track, app: app_name, spotify: about.spotify,
         };
-        Some(Change::Open(Reading { id: a.id.clone(), launch: a.entry.clone(), video: about.video, play }))
+        Some(Change::Open(Reading { id: a.id.clone(), launch: a.entry.clone(), video, play }))
     }
 }
 
@@ -160,6 +167,7 @@ fn track(m: &Dict) -> Option<Track> {
     let title = text(m, "xesam:title");
     if title.is_empty() { return None; }
     let mut artist = list(m, "xesam:artist"); if artist.is_empty() { artist = list(m, "xesam:albumArtist"); }
+    artist = apps::clean_artist(&artist);
     let album = text(m, "xesam:album");
     let id = m.get("mpris:trackid").and_then(|v| <&ObjectPath>::try_from(v).ok().map(|p| p.to_string()).or_else(|| <&str>::try_from(v).ok().map(Into::into))).unwrap_or_default();
     let key = apps::track_uri(&text(m, "xesam:url")).or_else(|| apps::track_uri(&id)).unwrap_or_else(|| [&*title, &artist, &album].join("\t"));
@@ -168,8 +176,8 @@ fn track(m: &Dict) -> Option<Track> {
 fn art(u: &str) -> Art {
     if let Some(f) = u.strip_prefix("file://") { let f = PathBuf::from(decode(f.strip_prefix("localhost").unwrap_or(f))); return if f.is_absolute() { Art::File(f) } else { Art::None }; }
     if u.starts_with('/') { return Art::File(u.into()); }
-    // o Spotify antigo mandava o endereço de uma página que não existe mais
-    let u = u.replace("https://open.spotify.com/image/", "https://i.scdn.co/image/");
+    // o Spotify antigo mandava o endereço de uma página que não existe mais; o YouTube Music às vezes manda miniatura pequena
+    let u = apps::upgrade_art_url(&u.replace("https://open.spotify.com/image/", "https://i.scdn.co/image/"));
     if u.starts_with("https://") { Art::Url(u) } else if let Some(r) = u.strip_prefix("http://") { Art::Url(format!("https://{r}")) } else { Art::None }
 }
 /// "%C3%A9" → "é".

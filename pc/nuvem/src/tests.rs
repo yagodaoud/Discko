@@ -151,6 +151,8 @@ fn config(url: &str, dir: &std::path::Path, vault: Mem, opened: Arc<Mutex<Vec<St
         accounts: url.into(),
         api: format!("{url}/v1"),
         lrclib: url.into(),
+        ytm: url.into(),
+        itunes: url.into(),
         releases: format!("{url}/latest"),
         port: 0,
         config_dir: dir.into(),
@@ -830,6 +832,39 @@ fn capas() {
     let again = Cloud::with(config(&e.server.url, &e.dir, Mem::default(), Arc::default()), Arc::new(|| {}));
     wait("do disco", || again.cover(&url("/boa"), 100));
     assert_eq!(e.server.count("GET", "/boa"), 1);
+}
+
+#[test]
+fn capa_procurada() {
+    let col = |t: &str| json!({"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": t}]}}});
+    let row = |name: &str, under: &str, url: &str| json!({"musicResponsiveListItemRenderer": {
+        "flexColumns": [col(name), col(under)],
+        "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://x/1"}, {"url": url}]}}}}});
+    let page = json!({"a": [row("Outra", "Ana", "https://x/errada"), row("Canção", "Vídeo • Ana", "https://i.ytimg.com/v"),
+        row("Canção", "Song • Ana • 3:00", "https://lh3.googleusercontent.com/abc=w120-h120-l90-rj")]});
+    assert_eq!(search::in_youtube(&page, "canção", "Ana").as_deref(), Some("https://lh3.googleusercontent.com/abc=w544-h544-l90-rj"));
+    assert_eq!(search::in_youtube(&page, "Canção", "Bia"), None);
+    assert_eq!(search::in_youtube(&page, "Canção", ""), None);
+    let shop = json!({"results": [{"artistName": "Ana", "artworkUrl100": "https://x/100x100bb.jpg"}]});
+    assert_eq!(search::in_itunes(&shop, "Ana").as_deref(), Some("https://x/640x640bb.jpg"));
+    assert_eq!(search::in_itunes(&shop, "Bia"), None);
+
+    // não achou: não insiste; rede ruim: tenta de novo depois
+    let e = env(false, |r| match r.path.as_str() {
+        "/search" if r.q("term").contains("ruim") => code(503),
+        "/youtubei/v1/search" if r.body.contains("ruim") => code(503),
+        _ => ok(json!({"results": []})),
+    });
+    let (lost, bad) = (track("nada", "Ana", 0), track("ruim", "Ana", 0));
+    for _ in 0..50 {
+        assert!(e.cloud.web_cover(&lost, 100).is_none() && e.cloud.web_cover(&bad, 100).is_none());
+        sleep(4);
+    }
+    assert_eq!(e.server.count("POST", "/youtubei/v1/search"), 2);
+    sleep(400);
+    let _ = (e.cloud.web_cover(&lost, 100), e.cloud.web_cover(&bad, 100));
+    wait("de novo", || (e.server.count("POST", "/youtubei/v1/search") == 3).then_some(()));
+    assert!(e.server.hits("POST", "/youtubei/v1/search").iter().all(|r| r.auth.is_empty()));
 }
 
 #[test]

@@ -6,6 +6,7 @@ mod fake;
 mod library;
 mod lyrics;
 mod pool;
+mod search;
 mod spotify;
 mod store;
 mod update;
@@ -33,6 +34,8 @@ struct Config {
     accounts: String,
     api: String,
     lrclib: String,
+    ytm: String,
+    itunes: String,
     /// Onde ver qual é a última versão.
     releases: String,
     port: u16,
@@ -62,6 +65,8 @@ impl Config {
             accounts: "https://accounts.spotify.com".into(),
             api: "https://api.spotify.com/v1".into(),
             lrclib: "https://lrclib.net".into(),
+            ytm: "https://music.youtube.com".into(),
+            itunes: "https://itunes.apple.com".into(),
             releases: "https://api.github.com/repos/yagodaoud/Discko/releases/latest".into(),
             port: 8989,
             vault: disk::vault(&config_dir),
@@ -107,6 +112,7 @@ struct Inner {
     store: store::Store,
     covers: Mutex<covers::Covers>,
     lyrics: Mutex<lyrics::Lyrics>,
+    search: Mutex<search::Search>,
     spot: Mutex<library::Spot>,
     /// Uma renovação de cada vez.
     renew: Mutex<()>,
@@ -159,6 +165,7 @@ impl Cloud {
             store,
             covers: Mutex::default(),
             lyrics: Mutex::default(),
+            search: Mutex::default(),
             spot: Mutex::new(spot),
             renew: Mutex::default(),
             update: Mutex::default(),
@@ -171,6 +178,8 @@ impl Cloud {
     pub fn lyrics(&self, t: &Track) -> Load<Vec<Verse>> { self.0.lyrics(t) }
     /// Capa reduzida para caber em `max` pixels. `None`: ainda não chegou, ou falhou.
     pub fn cover(&self, art: &Art, max: u32) -> Option<Pixels> { self.0.cover(art, max) }
+    /// Capa procurada pelo nome e pelo artista, para quando o navegador não manda uma boa.
+    pub fn web_cover(&self, t: &Track, max: u32) -> Option<Pixels> { self.0.web_cover(t, max) }
 
     /// Chamar a cada troca de estado; guarda os últimos álbuns.
     pub fn note(&self, p: &Playback) {

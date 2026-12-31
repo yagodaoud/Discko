@@ -23,6 +23,8 @@ use base::*;
 use std::{sync::mpsc::{Sender, channel}, thread::JoinHandle, time::Instant};
 use worker::{Msg, Shared};
 
+pub use apps::web;
+
 /// Um app de música aberto agora.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Source { pub id: String, pub name: String }

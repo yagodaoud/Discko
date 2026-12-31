@@ -429,6 +429,16 @@ impl DisckoApp {
         self.cloud.cover(art, max)
     }
 
+    /// A capa do que está tocando. A do navegador, quando falta ou é pequena, dá lugar a uma procurada pelo nome.
+    fn playing_cover(&self, t: &Track, web: bool) -> Option<Pixels> {
+        let own = self.fetch_cover(&t.art, 600);
+        let good = own.as_ref().is_some_and(|p| p.width().min(p.height()) >= 300);
+        if !web || good || self.use_local_fake() || (own.is_none() && t.art != Art::None) {
+            return own;
+        }
+        self.cloud.web_cover(t, 600).or(own)
+    }
+
     fn current_recents(&self) -> Vec<Item> {
         if self.use_local_fake() {
             if let Some(f) = &self.fake {
@@ -1281,7 +1291,7 @@ impl eframe::App for DisckoApp {
         let cover = now
             .track
             .as_ref()
-            .and_then(|t| self.fetch_cover(&t.art, 600));
+            .and_then(|t| self.playing_cover(t, som::web(&now.app)));
         let recents = self.current_recents();
         let shelf: Vec<(Item, Option<Pixels>)> = recents
             .iter()

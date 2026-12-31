@@ -29,6 +29,11 @@ pub fn about(id: &str, title: &str) -> About {
     make(&name, false, false)
 }
 
+/// O nome mostrado é de um navegador (ou do YouTube Music): a capa que ele manda pode ser pequena ou faltar.
+pub fn web(name: &str) -> bool {
+    ["YouTube Music", "Zen", "Chrome", "Chromium", "Edge", "Firefox", "LibreWolf", "Brave", "Opera", "Vivaldi", "Arc", "Epiphany", "Navegador"].contains(&name)
+}
+
 /// "C:\…\Spotify.exe" → "Spotify"; "Editora.App_abc!App" → "Editora.App".
 pub fn stem(id: &str) -> String {
     let s = id.split('!').next().unwrap_or(id);

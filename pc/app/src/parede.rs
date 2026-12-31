@@ -473,7 +473,7 @@ mod win {
             add(Cmd::Previous, "Anterior");
             line();
             if monitors().len() > 1 { add(Cmd::NextMonitor, "Mover para o próximo monitor") }
-            add(Cmd::Ambient, "Só quando estiver tocando");
+            add(Cmd::Ambient, "Papel de parede só com música");
             if s.ambient.load(Relaxed) { let i = all.iter().position(|x| *x == Cmd::Ambient).unwrap_or(0) + 1; CheckMenuItem(m, i as u32, MF_CHECKED.0); }
             add(Cmd::Leave, "Sair do papel de parede");
             line();

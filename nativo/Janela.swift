@@ -425,7 +425,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         for t in Theme.all { add(t.title, #selector(setScene), t.id, on: scene == t.id, to: sc) }
         let mo = sub("Exibição", in: menu)
         for (t, v) in [("Janela", "janela"), ("Tela cheia", "cheia"), ("Papel de parede (atrás dos ícones)", "fundo")] { add(t, #selector(setMode), v, on: mode == v, to: mo) }
-        mo.addItem(.separator()); add("Papel de parede só quando estiver tocando", #selector(toggleAmbient), on: ambient, to: mo)
+        mo.addItem(.separator()); add("Papel de parede só com música", #selector(toggleAmbient), on: ambient, to: mo)
         add("Letra na parede", #selector(toggleWords), on: prefs.bool(forKey: "letra"), to: menu)
         if mode != "fundo" { add("Mostrar o relógio agora", #selector(restNow), to: menu) }
         let mon = sub("Monitor", in: menu), current = targetScreen().uuid

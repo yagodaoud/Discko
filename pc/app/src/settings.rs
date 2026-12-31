@@ -286,7 +286,7 @@ pub fn show(
                                 }
                                 hairline(ui);
                                 let mut ambient = view.wall_ambient;
-                                if toggle_row(ui, "Só quando estiver tocando", Some("Some 20 s depois da pausa"), &mut ambient) {
+                                if toggle_row(ui, "Papel de parede só com música", Some("Na pausa, volta o seu de sempre"), &mut ambient) {
                                     actions.push(SettingsAction::SetWallAmbient(ambient));
                                 }
                                 hairline(ui);

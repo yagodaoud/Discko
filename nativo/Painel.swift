@@ -72,7 +72,7 @@ final class Panel: NSView {
         flip("Nome na capa", "Música, artista e álbum", taste.title) { p.set(!$0, forKey: "semTitulo"); app.configure() }
         flip("Por cima da barra do Mac", "Em tela cheia, a sala vai até o topo", !p.bool(forKey: "barraDoMac")) { p.set(!$0, forKey: "barraDoMac"); app.configure() }
         line("Papel de parede", "Atrás dos ícones e do Dock", GlassButton("Ativar", size: 12) { app.enterWall() })
-        flip("Só quando estiver tocando", "Some 20 s depois da pausa", p.bool(forKey: "soTocando")) { p.set($0, forKey: "soTocando") }
+        flip("Papel de parede só com música", "Na pausa, volta o seu de sempre", p.bool(forKey: "soTocando")) { p.set($0, forKey: "soTocando") }
         flip("Player sempre visível", nil, p.bool(forKey: "fixo")) { app.view.pin($0) }; shut()
 
         open("Detalhes da sala"); let d = taste.decor
@@ -129,7 +129,10 @@ private final class AppButton: NSButton {
         layer?.cornerRadius = 13; layer?.backgroundColor = rgba(255, 236, 210, on ? 0.2 : 0)
         let pic = NSImageView(image: icon ?? NSImage()), n = words(t, 10.5, on ? .semibold : .medium, on ? 1 : 0.7); pic.contentTintColor = Bar.amber; pic.imageScaling = small ? .scaleNone : .scaleProportionallyUpOrDown
         pic.frame = CGRect(x: bounds.midX - 18, y: 8, width: 36, height: 36); n.alignment = .center; // nome comprido desce para a segunda linha
-        let two = n.frame.width > bounds.width - 6 && t.contains(" "); if two { n.maximumNumberOfLines = 2; n.stringValue = t.replacingOccurrences(of: " ", with: "\n") }
+        // mede como se estivesse escolhido: escolher não pode quebrar a linha nem mudar a altura
+        let full = words(t, 10.5, .semibold).frame.width, room = bounds.width - (small ? 2 : 6)
+        if small, full > room { n.font = .systemFont(ofSize: 10.5 * room / full, weight: on ? .semibold : .medium) }
+        let two = !small && full > room && t.contains(" "); if two { n.maximumNumberOfLines = 2; n.stringValue = t.replacingOccurrences(of: " ", with: "\n") }
         n.frame = CGRect(x: 0, y: 51, width: bounds.width, height: two ? 28 : 14); addSubview(pic); addSubview(n)
     }
     override var isFlipped: Bool { true }

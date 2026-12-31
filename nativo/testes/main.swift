@@ -73,6 +73,9 @@ check(YouTubeMusic.displayName(for: pwaVideo) == "YouTube Music", "PWA displays 
 let pausedPwa = MediaClient(bundle: "com.google.Chrome.app.cinhimbnkkaeohfgghhklpknlkffjgod", name: "YT Music", pid: 2, playing: false, title: "A", artist: "B", album: "C", duration: 200, elapsed: 0, timestamp: 0, rate: 0, mediaType: "", artId: "", artFile: "", artW: 512, artH: 512, commands: [2])
 check(YouTubeMusic.pick([pausedPwa, clients[0]])?.bundle == "app.zen-browser.zen", "playing browser beats paused PWA")
 
+func pausedIn(_ b: String, _ at: Double) -> MediaClient { MediaClient(bundle: b, name: "", pid: 3, playing: false, title: "A", artist: "B", album: "", duration: 200, elapsed: 0, timestamp: at, rate: 0, mediaType: "", artId: "", artFile: "", artW: 0, artH: 0, commands: [0, 1, 4, 5, 17, 18, 24]) }
+check(YouTubeMusic.pick([pausedIn("com.apple.Safari", 20), pausedIn("app.zen-browser.zen", 10)])?.bundle == "com.apple.Safari", "both paused: last used wins")
+
 // 6. Info, limpeza de "- Topic", interpolação de posição e capacidades honestas
 let info = YouTubeMusic.info(from: clients[0], now: 1005.5, art: "file:///tmp/a")
 check(info["title"] as? String == "Nude", "title")

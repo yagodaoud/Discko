@@ -32,6 +32,7 @@ static SendCmdFn fnSend;
 static SetElapsedFn fnElapsed;
 static ClientStrFn fnBundle;
 static ClientStrFn fnDisplay;
+static ClientStrFn fnParent;
 static ClientPidFn fnPid;
 static Class clsReq, clsPath, clsOrigin;
 static NSString *artDir = nil;
@@ -48,6 +49,7 @@ static void initMR(void) {
     fnSend = (SendCmdFn)dlsym(mr, "MRMediaRemoteSendCommand");
     fnElapsed = (SetElapsedFn)dlsym(mr, "MRMediaRemoteSetElapsedTime");
     fnBundle = (ClientStrFn)dlsym(mr, "MRNowPlayingClientGetBundleIdentifier");
+    fnParent = (ClientStrFn)dlsym(mr, "MRNowPlayingClientGetParentAppBundleIdentifier");
     fnDisplay = (ClientStrFn)dlsym(mr, "MRNowPlayingClientGetDisplayName");
     fnPid = (ClientPidFn)dlsym(mr, "MRNowPlayingClientGetProcessIdentifier");
     clsReq = NSClassFromString(@"MRNowPlayingRequest");
@@ -58,6 +60,16 @@ static void initMR(void) {
         artDir = [NSString stringWithUTF8String:env];
         [[NSFileManager defaultManager] createDirectoryAtPath:artDir withIntermediateDirectories:YES attributes:nil error:nil];
     }
+}
+
+/// O app dono da mídia. O Safari toca num processo próprio (com.apple.WebKit.GPU): aí vale o app pai.
+static NSString *bundleOf(id client) {
+    NSString *b = (__bridge NSString *)fnBundle(client) ?: @"";
+    if (fnParent && [b hasPrefix:@"com.apple.WebKit"]) {
+        NSString *parent = (__bridge NSString *)fnParent(client);
+        if (parent.length) return parent;
+    }
+    return b;
 }
 
 /// Só consulta clientes que podem ser YouTube Music (navegadores e apps web/desktop dedicados).
@@ -169,7 +181,7 @@ static id findClient(NSArray *clients, int wantPid, NSString *wantBundle) {
     id chosen = nil;
     for (id c in clients) {
         int p = fnPid ? fnPid(c) : 0;
-        NSString *b = fnBundle ? ((__bridge NSString *)fnBundle(c) ?: @"") : @"";
+        NSString *b = fnBundle ? (bundleOf(c)) : @"";
         if (wantPid > 0 && p == wantPid) return c;
         if (!chosen && wantBundle.length > 0 && [b isEqualToString:wantBundle]) chosen = c;
     }
@@ -189,7 +201,7 @@ static void handleRead(void) {
     if (fnClients && fnBundle && fnPid && origin && clsPath && clsReq) {
         NSArray *clients = listClients(q);
         for (id client in clients) {
-            NSString *bundle = (__bridge NSString *)fnBundle(client) ?: @"";
+            NSString *bundle = bundleOf(client);
             if (!isCandidateBundle(bundle)) continue;
             NSString *name = fnDisplay ? ((__bridge NSString *)fnDisplay(client) ?: @"") : @"";
             int pid = fnPid(client);
@@ -235,7 +247,7 @@ static void handleRead(void) {
         fnClient(q, ^(id c) { client = c; dispatch_semaphore_signal(s0); });
         dispatch_semaphore_wait(s0, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
         if (client) {
-            NSString *bundle = (__bridge NSString *)fnBundle(client) ?: @"";
+            NSString *bundle = bundleOf(client);
             if (isCandidateBundle(bundle)) {
                 __block NSDictionary *info = nil;
                 dispatch_semaphore_t s1 = dispatch_semaphore_create(0);
@@ -308,7 +320,7 @@ static void handleArt(int wantPid, NSString *wantBundle, int mode) {
         fnClient(q, ^(id c) { active = c; dispatch_semaphore_signal(s0); });
         dispatch_semaphore_wait(s0, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
         if (active) {
-            NSString *b = (__bridge NSString *)fnBundle(active) ?: @"";
+            NSString *b = bundleOf(active);
             int p = fnPid ? fnPid(active) : 0;
             if ((wantPid > 0 && p == wantPid) || [b isEqualToString:wantBundle]) {
                 dispatch_semaphore_t s1 = dispatch_semaphore_create(0);
@@ -383,7 +395,7 @@ static void handleCmd(int wantPid, NSString *wantBundle, unsigned int cmd, BOOL 
         fnClient(q, ^(id c) { active = c; dispatch_semaphore_signal(s0); });
         dispatch_semaphore_wait(s0, dispatch_time(DISPATCH_TIME_NOW, 1200 * NSEC_PER_MSEC));
         if (active) {
-            NSString *b = (__bridge NSString *)fnBundle(active) ?: @"";
+            NSString *b = bundleOf(active);
             int p = fnPid ? fnPid(active) : 0;
             if ((wantPid > 0 && p == wantPid) || (wantBundle.length > 0 && [b isEqualToString:wantBundle])) {
                 if (cmd == 24 && hasArg && fnElapsed) {

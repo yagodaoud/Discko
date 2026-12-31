@@ -167,6 +167,7 @@ final class YouTubeMusic: Source {
     var app: NSRunningApplication? {
         if let c = current, let r = NSRunningApplication(processIdentifier: pid_t(c.pid)), !r.isTerminated { return r }
         let running = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
+        if let c = current, let r = running.first(where: { $0.bundleIdentifier == c.bundle }) { return r }
         let extras = discoveredBundles
         if let d = running.first(where: { $0.bundleIdentifier.map { Self.isDedicated($0, extraBundles: extras) } == true }) { return d }
         return nil
@@ -282,7 +283,8 @@ final class YouTubeMusic: Source {
         }
         let line: String
         switch c {
-        case .playpause: line = "cmd \(cur.pid) \(cur.bundle) 2"
+        case .playpause: // o Safari não tem o comando que alterna, só tocar (0) e pausar (1)
+            line = "cmd \(cur.pid) \(cur.bundle) \(cur.commands.contains(2) ? 2 : cur.playing ? 1 : 0)"
         case .next: line = "cmd \(cur.pid) \(cur.bundle) 4"
         case .previous: line = "cmd \(cur.pid) \(cur.bundle) 5"
         case .seek(let ms): line = String(format: "cmd %d %@ 24 %.3f", cur.pid, cur.bundle, Double(max(0, ms)) / 1000.0)
@@ -412,7 +414,7 @@ final class YouTubeMusic: Source {
         func score(_ c: MediaClient) -> Int {
             (c.playing ? 4 : 0) + (isDedicated(c.bundle, extraBundles: extraBundles) ? 2 : 1)
         }
-        return valid.max { score($0) < score($1) }
+        return valid.max { (score($0), $0.timestamp) < (score($1), $1.timestamp) } // empate: o mexido por último
     }
 
     static func info(from c: MediaClient, now: Double = Date().timeIntervalSince1970, art: String, extraBundles: Set<String> = []) -> Info {

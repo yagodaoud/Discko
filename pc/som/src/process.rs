@@ -90,11 +90,13 @@ pub fn find(id: &str) -> Vec<u32> {
     out
 }
 
-/// Confere se alguma janela visível do navegador está com a aba do YouTube Music à frente (não guarda nem imprime o título).
-pub fn has_ytm_window(id: &str) -> bool {
+/// Confere se alguma janela visível do navegador está com o YouTube Music à frente tocando esta faixa (não guarda nem imprime o título).
+pub fn has_ytm_window(id: &str, title: &str) -> bool {
+    let want = title.trim().to_lowercase();
+    if want.is_empty() { return false; }
     let pids = find(id);
     if pids.is_empty() { return false; }
-    struct Look<'a> { pids: &'a [u32], hit: bool }
+    struct Look<'a> { pids: &'a [u32], want: &'a str, hit: bool }
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         unsafe {
             let look = &mut *(l.0 as *mut Look); let mut pid = 0;
@@ -102,15 +104,18 @@ pub fn has_ytm_window(id: &str) -> bool {
             if look.pids.contains(&pid) && IsWindowVisible(h).as_bool() && GetWindow(h, GW_OWNER).is_err() {
                 let mut buf = [0u16; 512];
                 let n = GetWindowTextW(h, &mut buf);
-                if n > 0 && String::from_utf16_lossy(&buf[..n as usize]).contains("YouTube Music") {
-                    look.hit = true;
-                    return false.into();
+                if n > 0 {
+                    let low = String::from_utf16_lossy(&buf[..n as usize]).to_lowercase();
+                    if low.contains("youtube music") && low.contains(look.want) {
+                        look.hit = true;
+                        return false.into();
+                    }
                 }
             }
         }
         true.into()
     }
-    let mut look = Look { pids: &pids, hit: false };
+    let mut look = Look { pids: &pids, want: &want, hit: false };
     unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut look as *mut Look as *mut c_void as isize)); }
     look.hit
 }

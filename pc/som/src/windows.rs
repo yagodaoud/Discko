@@ -177,10 +177,10 @@ impl Real {
         let info = a.session.GetPlaybackInfo().ok()?;
         let playing = info.PlaybackStatus().ok()? == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
         let can = info.Controls().ok();
-        // Uma aba de navegador tocando YouTube Music (capa quadrada 1:1, álbum ou aba ativa do YouTube Music) vale como música
+        // Uma aba de navegador tocando YouTube Music (capa quadrada 1:1, álbum ou janela ativa do YouTube Music com o título da faixa) vale como música
         let browser_music = about.video && a.track.as_ref().is_some_and(|t| {
             let sq = match &t.art { Art::Bytes(b) => apps::art_is_square(b), _ => None };
-            let ytm_win = sq != Some(true) && process::has_ytm_window(&a.id);
+            let ytm_win = sq != Some(true) && process::has_ytm_window(&a.id, &t.title);
             apps::is_browser_music(t, None, sq, ytm_win)
         });
         let video = if browser_music { false } else { about.video || info.PlaybackType().and_then(|t| t.Value()).is_ok_and(|t| t == windows::Media::MediaPlaybackType::Video) };

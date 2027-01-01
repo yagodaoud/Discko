@@ -280,7 +280,7 @@
     s.pick = button("room", () => menu(s.menu.hidden)); button("full", full); button("close", close); s.menu.hidden = true;
     let nap; const wake = () => { if (!root.classList.contains("awake")) root.classList.add("awake"); clearTimeout(nap); nap = setTimeout(() => { if (s.menu.hidden) root.classList.remove("awake"); }, 2500); }; on(root, "pointermove", wake, { passive: true }); on(root, "focusin", wake); wake(); s.nap = () => clearTimeout(nap);
     on(s.stage, "click", () => menu(false));
-    on(document, "keydown", (e) => { if (e.key !== "Escape" || document.querySelector("[data-tippy-root],.GenericModal")) return; if (!s.menu.hidden) menu(false); else if (!document.fullscreenElement) close(); });
+    on(document, "keydown", (e) => { if (e.key === "Tab") wake(); if (e.key !== "Escape" || document.querySelector("[data-tippy-root],.GenericModal")) return; if (!s.menu.hidden) menu(false); else if (!document.fullscreenElement) close(); });
     on(document, "visibilitychange", () => { if (!document.hidden && s.ready) follow(true); });
     // Pause muted decorative videos hidden behind the room; never touch unmuted videos.
     on(document, "play", (e) => { const v = e.target; if (v instanceof HTMLVideoElement && v.muted && v.closest(".Root__top-container>:not(.Root__now-playing-bar)")) hush(s, v); }, { capture: true });

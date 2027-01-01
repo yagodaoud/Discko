@@ -68,6 +68,9 @@ try {
   await js("Spicetify.Player.togglePlay()"); await nap(5000); await shot("3-paused"); check("stands still when paused", await js("document.getAnimations().every(a=>a.playState!=='running')")); await cost("paused"); await js("Spicetify.Player.togglePlay()");
   await js("document.querySelector('#discko .slot').click()"); check("the shelf plays an album", /^spotify:album:/.test(await js("window.played")));
   await js("document.querySelectorAll('#discko .wall p')[1].click()"); await nap(1200); check("a line of the lyrics seeks", await js("document.querySelectorAll('#discko .wall p').length>1"));
+  await js("document.activeElement?.blur()"); await nap(2800); const asleep = await js("getComputedStyle(document.querySelector('#discko .bar')).visibility==='hidden'"); let reached = false;
+  for (let n = 0; n < 30 && !reached; n++) { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); reached = await js("!!document.activeElement.closest('#discko .bar')"); }
+  check("the keyboard reaches the sleeping buttons", asleep && reached);
   await size(900, 1300); await nap(5000); await shot("4-tall"); await size(2560, 1440, 1); await nap(4500); await shot("5-big"); await cost("2560x1440, playing"); await size(1440, 900);
   await js("vNew.remove()");
   await js("document.querySelector('#discko .card button').click()"); check("the title opens its page and closes the room", (await js("window.went")) === "/track/4" && (await js("!document.querySelector('#discko')")));

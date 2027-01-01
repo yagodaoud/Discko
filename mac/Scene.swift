@@ -877,7 +877,7 @@ final class SceneView: NSView {
         bar.full.icon(f ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
         let turned = n != scene; scene = n
         if turned, painter != nil { bake(animated: visible); breathe() }
-        if pinned, quiet, painter != nil { showModes(); wake() }
+        if pinned, quiet, !dozing, painter != nil { showModes(); wake() } // the periodic refresh must not end the rest clock
     }
 
     // MARK: Record and arm

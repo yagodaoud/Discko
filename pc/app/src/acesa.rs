@@ -108,7 +108,7 @@ mod real {
     impl Screen {
         fn call<B: Serialize + DynamicType>(&mut self, to: [&str; 3], method: &str, body: &B) -> Option<Message> {
             if self.con.is_none() {
-                self.con = block_on(Builder::session().ok()?.method_timeout(Duration::from_secs(2)).build()).ok();
+                self.con = block_on(Builder::session().method_timeout(Duration::from_secs(2)).build()).ok();
             }
             block_on(self.con.as_ref()?.call_method(Some(to[0]), to[1], Some(to[2]), method, body)).ok()
         }
@@ -226,5 +226,18 @@ mod tests {
         put("BAT0", &[("type", "Battery"), ("status", "Discharging")]);
         assert!(real::discharging(&dir));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// À mão: `cargo test -p app de_verdade -- --ignored --nocapture`, olhando `powercfg /requests` ou o D-Bus enquanto isso.
+    #[test]
+    #[ignore]
+    fn de_verdade() {
+        let mut s = real::Screen::default();
+        println!("pode: {}", s.allowed());
+        println!("segurou: {}", s.hold());
+        std::thread::sleep(Duration::from_secs(6));
+        s.release();
+        println!("soltou");
+        std::thread::sleep(Duration::from_secs(4));
     }
 }

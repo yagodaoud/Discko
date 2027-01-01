@@ -1,4 +1,4 @@
-<img src="icone/discko.svg" width="112" alt="">
+<img src="icon/discko.svg" width="112" alt="">
 
 # Discko
 
@@ -49,7 +49,7 @@ No Mac, um tema é uma foto mais o lugar de cada peça. Vá em **Ajustes → Cri
 2. Arraste a luz, o disco, as capas e a letra pro lugar. Nas fotos feitas com o pedido, as peças vêm em cores fortes, e o Discko acha tudo sozinho.
 3. Salve ou exporte um arquivo `.disckotheme` pra compartilhar. Ele abre com dois cliques.
 
-Um tema só tem imagens e posições, nunca código. Windows e Linux ainda não abrem temas. O [formato](docs/temas.md) está documentado.
+Um tema só tem imagens e posições, nunca código. Windows e Linux ainda não abrem temas. O [formato](docs/themes.md) está documentado em inglês.
 
 ## Dentro do Spotify
 
@@ -62,7 +62,7 @@ git clone https://github.com/yagodaoud/Discko.git
 cd Discko
 ```
 
-**macOS** (Swift, em `nativo/`) precisa das ferramentas de linha de comando da Apple: `sh build.sh` e depois `open build/Discko.app`.
+**macOS** (Swift, em `mac/`) precisa das ferramentas de linha de comando da Apple: `sh build.sh` e depois `open build/Discko.app`.
 
 **Windows e Linux** (Rust, em `pc/`) precisam do [Rust](https://rustup.rs): `cd pc` e depois `cargo run --release -p app`.
 

@@ -1,5 +1,5 @@
-//! Tela de abertura (primeira vez): boas-vindas, escolha do app de música e conexão
-//! opcional com o Spotify em 3 passos.
+//! Welcome screen (first time): greeting, choosing the music app and the optional
+//! Spotify connection in 3 steps.
 
 use std::time::{Duration, Instant};
 
@@ -7,8 +7,8 @@ use egui::{
     Align2, Area, Color32, CornerRadius, CursorIcon, Id, Layout, Order, Rect, Sense, Stroke,
     StrokeKind, TextEdit, TextureHandle, Ui, pos2, vec2,
 };
-use nuvem::Login;
-use som::Source;
+use cloud::Login;
+use sound::Source;
 
 use base::tr;
 use crate::{fonts, icons, morph, theme};
@@ -17,7 +17,7 @@ use crate::{fonts, icons, morph, theme};
 pub enum Step {
     Welcome,
     Source,
-    /// Passo 1, 2 ou 3 da conexão do Spotify.
+    /// Step 1, 2 or 3 of the Spotify connection.
     Spotify(u8),
 }
 
@@ -38,12 +38,12 @@ pub struct OnboardingState {
     turn: Turn,
 }
 
-/// Troca de passo: o texto novo entra pelo lado e o cartão muda de altura junto.
+/// Step change: the new text comes in from the side and the card changes height along with it.
 #[derive(Default)]
 struct Turn {
     step: Option<Step>,
     age: f32,
-    /// +1 avançando, -1 voltando.
+    /// +1 going forward, -1 going back.
     way: f32,
     height: Option<morph::Spring>,
     goal: f32,
@@ -131,7 +131,7 @@ pub fn show(
         .anchor(Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
             ui.multiply_opacity(shown.alpha());
-            // O fundo é pintado depois, quando a altura do passo já é conhecida
+            // The background is painted later, once the step's height is known
             let back = ui.painter().add(egui::Shape::Noop);
             let changing = state.turn.height.filter(|h| (h.at - state.turn.goal).abs() > 0.5);
             let card = ui
@@ -224,7 +224,7 @@ fn show_welcome(ui: &mut Ui, state: &mut OnboardingState, app_icon: Option<&Text
 
         ui.add_space(24.0);
 
-        // 3 destaques rápidos em cartão #181818
+        // 3 quick highlights in a #181818 card
         let card_w = ui.available_width();
         egui::Frame::NONE
             .fill(theme::BG_ELEVATED)
@@ -301,7 +301,7 @@ fn show_source(
     );
     ui.add_space(16.0);
 
-    // Cartão Automático
+    // Automatic card
     let auto_selected = state.selected_source.is_none();
     if source_card(
         ui,
@@ -451,7 +451,7 @@ fn show_spotify(
     );
     ui.add_space(8.0);
 
-    // Barra de progresso dos 3 passos
+    // Progress bar for the 3 steps
     let bar_w = ui.available_width();
     let (prog_r, _) = ui.allocate_exact_size(vec2(bar_w, 4.0), Sense::hover());
     let seg_gap = 6.0;

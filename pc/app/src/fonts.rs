@@ -1,5 +1,5 @@
-//! Carregamento em tempo de execução das fontes do sistema (Segoe UI, sans-serif Linux, SF/Arial)
-//! com reserva para CJK e acentos.
+//! Loads the system fonts at run time (Segoe UI, Linux sans-serif, SF/Arial)
+//! with fallbacks for CJK and accents.
 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 use std::path::{Path, PathBuf};
@@ -88,7 +88,7 @@ pub fn install(ctx: &egui::Context) {
         mono_list.push(key);
     }
 
-    // Mantém as fontes embutidas do egui como última reserva
+    // Keeps egui's built-in fonts as the last fallback
     prop_list.extend(default_prop.iter().cloned());
     semi_list.extend(default_prop.iter().cloned());
     bold_list.extend(default_prop);
@@ -157,7 +157,7 @@ fn discover_system_fonts() -> LoadedFonts {
         fallbacks: Vec::new(),
     };
 
-    // Reserva para CJK (japonês, chinês, coreano) e símbolos
+    // Fallback for CJK (Japanese, Chinese, Korean) and symbols
     if let Some(cjk) = pick(&["YuGothR.ttc", "meiryo.ttc", "msyh.ttc", "malgun.ttf"]) {
         out.fallbacks.push(cjk);
     }

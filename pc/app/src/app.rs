@@ -1,5 +1,5 @@
-//! Núcleo do aplicativo Discko: integra sala, som, nuvem, barra, biblioteca, ajustes,
-//! abertura, relógio de descanso, atalhos, persistência de janela e modo `--foto`.
+//! Core of the Discko app: brings together room, sound, cloud, bar, library, settings,
+//! welcome screen, rest clock, shortcuts, window persistence and the `--photo` mode.
 
 use std::path::PathBuf;
 use std::sync::{
@@ -13,9 +13,9 @@ use egui::{
     Align2, Area, Color32, ColorImage, CornerRadius, Event, Id, Key, Order, Pos2, Rect, Stroke,
     TextureHandle, TextureOptions, Vec2, ViewportCommand, pos2, vec2,
 };
-use nuvem::{Cloud, Login, Update};
-use sala::{Act, Room, View};
-use som::{Players, Source};
+use cloud::{Cloud, Login, Update};
+use room::{Act, Room, View};
+use sound::{Players, Source};
 
 use crate::{
     bar::{self, BarAction, BarContext, BarState},
@@ -24,13 +24,13 @@ use crate::{
     fonts,
     library::{self, LibraryAction, LibraryData, LibraryState, LibraryTab},
     onboarding::{self, OnboardingAction, OnboardingState, Step},
-    parede::{self, Cmd, Wall},
+    wall::{self, Cmd, Wall},
     settings::{self, MonitorEntry, SettingsAction, SettingsState, SettingsView},
     theme::{self, CoverCache},
 };
 
 const BAR_HIDE_SECS: f32 = 2.5;
-/// Quanto esperar o Explorer aparecer, se o app abriu junto com o Windows já como papel de parede.
+/// How long to wait for Explorer to show up, if the app opened along with Windows already as wallpaper.
 const WALL_PATIENCE: Duration = Duration::from_secs(15);
 
 pub struct StartupConfig {
@@ -52,7 +52,7 @@ enum PhotoScene {
     LibraryDisconnected,
     LibraryFailed,
     Settings,
-    /// A sala com um tema.
+    /// The room with a theme.
     Room(&'static str),
     OnboardingWelcome,
     OnboardingSource,
@@ -87,7 +87,7 @@ impl PhotoRunner {
     fn new(dir: PathBuf) -> Self {
         let mut shots = Vec::new();
 
-        // 1440x900: suíte completa de telas
+        // 1440x900: full set of screens
         let full_scenes = [
             ("01_sala_barra", PhotoScene::RoomBar),
             ("02_temas", PhotoScene::ThemePopover),
@@ -112,7 +112,7 @@ impl PhotoRunner {
             });
         }
 
-        // 1024x640 e 1080x1920: telas-chave responsivas
+        // 1024x640 and 1080x1920: key responsive screens
         let responsive_scenes = [
             ("sala_barra", PhotoScene::RoomBar),
             ("biblioteca_playlists", PhotoScene::LibraryPlaylists),
@@ -132,7 +132,7 @@ impl PhotoRunner {
             }
         }
 
-        // Por último, porque trocam a foto da sala
+        // Last, because they change the room's photo
         for (file, theme) in [("14_dourada", "dourada"), ("15_neve", "neve"), ("16_cidade", "cidade")] {
             shots.push(PhotoShot {
                 file: format!("1440x900_{file}.png"),
@@ -161,27 +161,27 @@ pub struct DisckoApp {
     winit_window: Option<Arc<winit::window::Window>>,
     activate_flag: Arc<AtomicBool>,
 
-    // Preferências
+    // Preferences
     theme_id: String,
-    decor: sala::Decor,
+    decor: room::Decor,
     chosen_source: Option<String>,
     show_lyrics: bool,
     pinned: bool,
     start_fullscreen: bool,
     keep_awake: bool,
-    awake: crate::acesa::Awake,
+    awake: crate::awake::Awake,
     rest_minutes: u32,
     fullscreen: bool,
-    full: crate::cheia::Full,
-    /// Papel de parede, e como a janela estava antes dele.
+    full: crate::fullscreen::Full,
+    /// Wallpaper, and how the window was before it.
     wall: Wall,
     full_before_wall: bool,
     max_before_wall: bool,
-    /// Abriu já como papel de parede: quadros desenhados e desde quando tenta.
+    /// Opened already as wallpaper: frames drawn and since when it has been trying.
     wall_soon: Option<(u8, Instant)>,
     saved_monitor: Option<usize>,
 
-    // Estados de interface
+    // Interface state
     bar: BarState,
     library: LibraryState,
     settings: SettingsState,
@@ -189,7 +189,7 @@ pub struct DisckoApp {
     covers: CoverCache,
     app_icon_tex: Option<TextureHandle>,
 
-    // Visibilidade da barra, descanso e volume
+    // Visibility of the bar, rest and volume
     bar_alpha: f32,
     last_pointer_activity: Instant,
     last_pointer_pos: Option<Pos2>,
@@ -200,19 +200,19 @@ pub struct DisckoApp {
     last_track_key: String,
     last_playing: bool,
 
-    // Aviso curto (`nuvem::Cloud::notice`)
+    // Short notice (`cloud::Cloud::notice`)
     toast: Option<(String, Instant)>,
 
-    // Botão de versão nova
+    // New version button
     update_rect: Option<Rect>,
     photo_update: bool,
 
-    // Persistência de janela (evita gravar a cada pixel)
+    // Window persistence (avoids writing at every pixel)
     last_saved_geom: Option<(i32, i32, u32, u32, bool)>,
     pending_geom_save: Option<Instant>,
     applied_initial_monitor: bool,
 
-    // Captura automatizada (`--foto`)
+    // Automated capture (`--photo`)
     photo: Option<PhotoRunner>,
 }
 
@@ -231,10 +231,10 @@ impl DisckoApp {
         let theme_id = cfg
             .cloud
             .pref("tema")
-            .filter(|t| sala::THEMES.iter().any(|x| x.id == t))
+            .filter(|t| room::THEMES.iter().any(|x| x.id == t))
             .unwrap_or_else(|| "auto".into());
-        let mut decor = sala::Decor::default();
-        for key in sala::Decor::KEYS {
+        let mut decor = room::Decor::default();
+        for key in room::Decor::KEYS {
             if let Some(v) = cfg.cloud.pref(key) {
                 decor.set(key, &v);
             }
@@ -283,10 +283,10 @@ impl DisckoApp {
         let initial_full = !is_photo
             && (start_fullscreen || cfg.cloud.pref("win_full").as_deref() == Some("1"));
 
-        let wall_soon = (parede::AVAILABLE && !is_photo && !onboarding.active && cfg.cloud.pref("parede").as_deref() == Some("1"))
+        let wall_soon = (wall::AVAILABLE && !is_photo && !onboarding.active && cfg.cloud.pref("parede").as_deref() == Some("1"))
             .then(|| (0, Instant::now()));
         if let (Some(_), Some(win)) = (wall_soon, &winit_window) {
-            parede::cloak(win, true); // não pisca como janela antes de ir para trás dos ícones
+            wall::cloak(win, true); // doesn't flash as a window before going behind the icons
         }
 
         Self {
@@ -343,8 +343,8 @@ impl DisckoApp {
         }
     }
 
-    /// Usa o dublê local no modo `--foto`, ou em `DISCKO_FAKE=1` (debug) apenas enquanto
-    /// `som`/`nuvem` ainda não devolverem dados reais de mentira.
+    /// Uses the local stand-in in `--photo` mode, or with `DISCKO_FAKE=1` (debug) only while
+    /// `sound`/`cloud` don't return actual fake data yet.
     fn use_local_fake(&self) -> bool {
         if self.photo.is_some() {
             return true;
@@ -363,7 +363,7 @@ impl DisckoApp {
             }
         }
         let mut p = self.players.now();
-        // Enquanto a fila pula até a faixa de destino, mostra já ela em 0:00 e esconde as do meio.
+        // While the queue skips to the target track, already show that one at 0:00 and hide the ones in between.
         if let Some(dest) = self.cloud.jumping() {
             p.track = Some(Track {
                 key: dest.uri,
@@ -434,7 +434,7 @@ impl DisckoApp {
         self.cloud.cover(art, max)
     }
 
-    /// A capa do que está tocando. A do navegador, quando falta ou é pequena, dá lugar a uma procurada pelo nome.
+    /// The cover of what's playing. The browser's, when missing or small, gives way to one looked up by name.
     fn playing_cover(&self, t: &Track, web: bool) -> Option<Pixels> {
         let own = self.fetch_cover(&t.art, 600);
         let good = own.as_ref().is_some_and(|p| p.width().min(p.height()) >= 300);
@@ -505,7 +505,7 @@ impl DisckoApp {
         }
     }
 
-    /// Vai para trás dos ícones. Se não der, continua janela e avisa.
+    /// Goes behind the icons. If it can't, stays a window and says so.
     fn enter_wall(&mut self, ctx: &egui::Context) {
         let Some(win) = self.winit_window.clone() else { return };
         self.full_before_wall = self.fullscreen;
@@ -530,7 +530,7 @@ impl DisckoApp {
         win.set_maximized(false);
         let ok = self.wall.enter(win, ctx, &self.cloud.pref("parede_mon").unwrap_or_default(), self.wall_soon.is_some(), self.wall_ambient());
         if ok {
-            // fica 8 s na tela, o dobro de um aviso comum
+            // stays on screen for 8 s, twice as long as an ordinary notice
             self.toast = Some(("Pra sair, use o ícone do Discko perto do relógio ou abra o Discko de novo".into(), Instant::now() + Duration::from_secs(4)));
             self.bar_alpha = 0.0;
             self.rest_alpha = 0.0;
@@ -558,7 +558,7 @@ impl DisckoApp {
         ctx.request_repaint();
     }
 
-    /// Volta a ser a janela (ou a tela cheia) de antes.
+    /// Goes back to being the window (or full screen) from before.
     fn leave_wall(&mut self, ctx: &egui::Context) {
         let Some(win) = self.winit_window.clone().filter(|_| self.wall.on()) else { return };
         self.cloud.set_pref("parede", "0");
@@ -571,7 +571,7 @@ impl DisckoApp {
         self.back_from_wall(ctx);
     }
 
-    /// Roda mesmo sem desenhar: o ícone perto do relógio precisa funcionar com a sala coberta.
+    /// Runs even without drawing: the icon near the clock has to work with the room covered.
     fn tend_wall(&mut self, ctx: &egui::Context) {
         if !self.wall.on() {
             return;
@@ -601,7 +601,7 @@ impl DisckoApp {
         self.wall.tell(self.current_playback().playing, matches!(self.cloud.update(), Update::Ready | Update::Failed), self.wall_ambient());
     }
 
-    /// O papel de parede só aparece com música tocando.
+    /// The wallpaper only appears with music playing.
     fn wall_ambient(&self) -> bool { self.cloud.pref("parede_tocando").as_deref() == Some("1") }
 
     fn list_monitors(&self) -> Vec<MonitorEntry> {
@@ -620,7 +620,7 @@ impl DisckoApp {
             .enumerate()
             .map(|(i, m)| {
                 let size = m.size();
-                // no Windows o nome vem como \\.\DISPLAY1, que não diz nada a ninguém
+                // on Windows the name comes as \\.\DISPLAY1, which means nothing to anyone
                 let short = m
                     .name()
                     .map(|s| s.trim().to_owned())
@@ -649,7 +649,7 @@ impl DisckoApp {
         self.cloud.set_pref("win_mon", &target_idx.to_string());
 
         if self.fullscreen {
-            // volta ao tamanho de janela no monitor novo, para sair da tela cheia já nele
+            // returns to window size on the new display, so leaving full screen already happens there
             self.full.leave(win);
             let inside = win.outer_size();
             win.set_outer_position(centered(pos, size, inside));
@@ -660,8 +660,8 @@ impl DisckoApp {
         ctx.request_repaint();
     }
 
-    /// Volta para o lugar em que a janela foi fechada, em pixels de verdade (cada monitor pode ter uma escala).
-    /// Se aquele monitor não está mais ligado, centraliza no que o sistema escolheu.
+    /// Returns to the place where the window was closed, in real pixels (each display may have its own scale).
+    /// If that display is no longer connected, centers on the one the system chose.
     fn restore_place(&mut self, ctx: &egui::Context) {
         let Some(win) = &self.winit_window else {
             return;
@@ -830,7 +830,7 @@ impl DisckoApp {
             } else if self.settings.open {
                 self.settings.open = false;
             } else if self.library.back_or_close() {
-                // fechado ou voltou um nível
+                // closed or went back one level
             } else if self.onboarding.active {
                 self.onboarding.active = false;
                 self.cloud.set_pref("abertura_vista", "1");
@@ -921,7 +921,7 @@ impl DisckoApp {
         self.pinned = false;
         self.photo_update = false;
         self.theme_id = "noite".into();
-        self.decor = sala::Decor::default();
+        self.decor = room::Decor::default();
 
         if let Some(f) = &mut self.fake {
             f.force_disconnected = false;
@@ -1027,7 +1027,7 @@ impl DisckoApp {
                     )));
                 }
                 self.apply_photo_scene(shot_scene);
-                // Dá tempo para o crate `sala` assar a cena de fundo antes da primeira captura
+                // Gives the `room` crate time to bake the background scene before the first capture
                 let warmup_ms = if cfg!(debug_assertions) { 3600 } else { 1500 };
                 if started.elapsed() >= Duration::from_millis(warmup_ms) {
                     runner.phase = PhotoPhase::Resize(2);
@@ -1046,8 +1046,8 @@ impl DisckoApp {
                 }
                 self.apply_photo_scene(shot_scene);
                 if *left == 0 {
-                    // Se o sistema operacional limitou a altura da janela (ex.: 1080x1920 em tela 1080p),
-                    // ajusta o zoom para caber o layout exato desejado.
+                    // If the operating system limited the window's height (e.g. 1080x1920 on a 1080p screen),
+                    // adjusts the zoom to fit the exact layout wanted.
                     let cur = ctx.viewport_rect().size();
                     if cur.x > 10.0 && cur.y > 10.0 {
                         let scale = (cur.x / shot_w as f32).min(cur.y / shot_h as f32);
@@ -1094,7 +1094,7 @@ impl DisckoApp {
                     }
                     let next = &runner.shots[runner.index];
                     runner.phase = if matches!(next.scene, PhotoScene::Room(_)) {
-                        // espera a foto nova assar e a passagem acabar
+                        // waits for the new photo to bake and the transition to end
                         PhotoPhase::Warmup(Instant::now() + Duration::from_secs(2))
                     } else if runner.last_size == (next.width, next.height) {
                         PhotoPhase::Prepare(2)
@@ -1124,7 +1124,7 @@ impl eframe::App for DisckoApp {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         self.tend_wall(ctx);
-        // roda mesmo sem desenhar: minimizada ou coberta, a tela pode apagar
+        // runs even without drawing: minimized or covered, the screen may turn off
         let hidden = ctx.input(|i| i.viewport().minimized == Some(true) || i.viewport().occluded == Some(true));
         self.awake.want(self.keep_awake && self.fullscreen && !hidden && self.photo.is_none() && self.current_playback().playing);
     }
@@ -1132,7 +1132,7 @@ impl eframe::App for DisckoApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
 
-        // Aplica monitor inicial e tela cheia na primeira exibição
+        // Applies the initial display and full screen on first show
         if !self.applied_initial_monitor {
             self.applied_initial_monitor = true;
             if self.photo.is_none() {
@@ -1143,7 +1143,7 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // Abriu como papel de parede: espera o primeiro quadro (o winit refaz o estilo da janela ao mostrá-la) e o Explorer
+        // Opened as wallpaper: waits for the first frame (winit redoes the window style when showing it) and for Explorer
         if let (Some((frames, since)), Some(win)) = (self.wall_soon, self.winit_window.clone()) {
             self.wall_soon = Some((frames.saturating_add(1), since));
             if frames < 2 {
@@ -1152,14 +1152,14 @@ impl eframe::App for DisckoApp {
                 self.wall_soon = None;
             } else if since.elapsed() > WALL_PATIENCE {
                 self.wall_soon = None;
-                parede::cloak(&win, false);
+                wall::cloak(&win, false);
                 self.wall_failed(&ctx);
             } else {
                 ctx.request_repaint_after(Duration::from_millis(500));
             }
         }
 
-        // Janela minimizada ou coberta não desenha (exceto no modo `--foto`)
+        // A minimized or covered window doesn't draw (except in `--photo` mode)
         let hidden = ctx.input(|i| {
             let vp = i.viewport();
             vp.minimized == Some(true) || vp.occluded == Some(true)
@@ -1168,7 +1168,7 @@ impl eframe::App for DisckoApp {
             return;
         }
 
-        // Captura de telas (`--foto`)
+        // Screen capture (`--photo`)
         if self.photo.is_some() {
             self.step_photo_runner(&ctx);
         }
@@ -1180,7 +1180,7 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // Notifica `nuvem` com o estado real do player (não o sobrescrito por `jumping`)
+        // Tells `cloud` the player's real state (not the one overridden by `jumping`)
         let raw_now = if self.use_local_fake() {
             now.clone()
         } else {
@@ -1204,12 +1204,12 @@ impl eframe::App for DisckoApp {
             self.paused_since = Some(Instant::now());
         }
 
-        // Aviso curto vindo de `nuvem` (erro ao tocar, enfileirar, etc.)
+        // Short notice from `cloud` (error playing, queueing, etc.)
         if let Some(msg) = self.cloud.notice() {
             self.toast = Some((msg, Instant::now()));
         }
 
-        // Auto-fecha abertura quando login do Spotify concluir
+        // Closes the welcome screen by itself when the Spotify login completes
         if self.onboarding.active
             && matches!(self.onboarding.step, Step::Spotify(_))
             && matches!(self.current_login(), Login::On)
@@ -1219,12 +1219,12 @@ impl eframe::App for DisckoApp {
             self.cloud.set_pref("abertura_vista", "1");
         }
 
-        // Atalhos de teclado
+        // Keyboard shortcuts
         if self.photo.is_none() {
             self.handle_shortcuts(&ctx, &now);
         }
 
-        // Detecta movimento/clique do mouse para acordar barra e sair do descanso
+        // Detects mouse movement/clicks to wake the bar and leave the rest screen
         let (pointer_pos, pointer_pressed, scroll_y) = ctx.input(|i| {
             let pos = i.pointer.hover_pos().or_else(|| i.pointer.interact_pos());
             let pressed = i.pointer.any_pressed();
@@ -1245,7 +1245,7 @@ impl eframe::App for DisckoApp {
             self.wake_bar();
         }
 
-        // Scroll na sala muda o volume (fora de painéis/abertura)
+        // Scrolling in the room changes the volume (outside panels/welcome)
         let pointer_on_panel = pointer_pos
             .map(|p| {
                 self.library.last_rect.map_or(false, |r| r.contains(p))
@@ -1276,7 +1276,7 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // Clique na sala fecha popovers ou painéis abertos
+        // Clicking the room closes open popovers or panels
         let pointer_on_bar = pointer_pos
             .map(|p| [self.bar.last_rect, self.update_rect].iter().flatten().any(|r| r.contains(p)))
             .unwrap_or(false);
@@ -1295,7 +1295,7 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // 1. Camada da sala (ocupa a janela inteira)
+        // 1. Room layer (takes the whole window)
         let full_rect = ui.max_rect();
         ui.painter()
             .rect_filled(full_rect, 0.0, Color32::from_rgb(0x0B, 0x0F, 0x10));
@@ -1303,7 +1303,7 @@ impl eframe::App for DisckoApp {
         let cover = now
             .track
             .as_ref()
-            .and_then(|t| self.playing_cover(t, som::web(&now.app)));
+            .and_then(|t| self.playing_cover(t, sound::web(&now.app)));
         let recents = self.current_recents();
         let shelf: Vec<(Item, Option<Pixels>)> = recents
             .iter()
@@ -1353,11 +1353,11 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // 2. Relógio de descanso (quando a música fica parada pelo tempo configurado)
+        // 2. Rest clock (when the music has been stopped for the configured time)
         let rest_target = if self.photo.is_some() {
             if self.rest_forced { 1.0 } else { 0.0 }
         } else if self.wall.on() {
-            0.0 // descanso é para tela cheia; na área de trabalho a sala parada já descansa
+            0.0 // resting is for full screen; on the desktop a still room is rest enough
         } else if self.rest_forced {
             1.0
         } else if self.rest_minutes > 0 && !now.playing && !self.onboarding.active && !self.library.open && !self.settings.open {
@@ -1416,7 +1416,7 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // 3. Painel lateral da Biblioteca
+        // 3. Library side panel
         if let Some(delay) = self.library.tick_debounce() {
             ctx.request_repaint_after(delay);
         }
@@ -1555,7 +1555,7 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // 4. Painel lateral de Ajustes
+        // 4. Settings side panel
         let mut set_actions = Vec::new();
         let monitors = self.list_monitors();
         let sources = self.current_sources();
@@ -1592,7 +1592,7 @@ impl eframe::App for DisckoApp {
                 SettingsAction::SetDecor(d, keep) => {
                     self.decor = d;
                     if keep {
-                        for key in sala::Decor::KEYS {
+                        for key in room::Decor::KEYS {
                             self.cloud.set_pref(key, &d.get(key));
                         }
                     }
@@ -1641,7 +1641,7 @@ impl eframe::App for DisckoApp {
                 }
                 SettingsAction::SetLanguage(id) => {
                     self.cloud.set_pref("idioma", id);
-                    base::idioma::choose(id);
+                    base::language::choose(id);
                     self.cloud.retell();
                     ctx.request_repaint();
                 }
@@ -1652,7 +1652,7 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // 5. Visibilidade e fade da Barra de controle embaixo
+        // 5. Visibility and fade of the control bar at the bottom
         let keep_bar_alive = self.pinned
             || self.library.open
             || self.settings.open
@@ -1692,13 +1692,13 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // Só atualiza o relógio do progresso da barra enquanto ela estiver visível e tocando
+        // Only updates the bar's progress clock while it is visible and playing
         if self.photo.is_none() && self.bar_alpha > 0.05 && now.playing {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
 
         let right_inset = lib_inset.max(set_inset);
-        // Em telas largas, centraliza a barra no espaço livre à esquerda do painel lateral
+        // On wide screens, centers the bar in the free space to the left of the side panel
         let effective_right_inset = if full_rect.width() - right_inset >= 560.0 {
             right_inset
         } else {
@@ -1794,7 +1794,7 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // Versão nova: botão no canto de cima, que aparece e some junto com a barra
+        // New version: button in the top corner, which comes and goes with the bar
         let update = if self.photo_update { Update::Ready } else { self.cloud.update() };
         self.update_rect = None;
         if update != Update::None && self.bar_alpha > 0.01 {
@@ -1805,7 +1805,7 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // 6. Abertura (primeira vez ou conexão com o Spotify)
+        // 6. Welcome (first time or Spotify connection)
         let mut onb_actions = Vec::new();
         onboarding::show(
             &ctx,
@@ -1833,10 +1833,10 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // 7. Aviso curto (toast vindo de `cloud.notice()`)
+        // 7. Short notice (toast from `cloud.notice()`)
         if let Some((msg, shown_at)) = &self.toast {
             let total = Duration::from_secs(4);
-            let elapsed = shown_at.elapsed(); // zero enquanto `shown_at` estiver no futuro
+            let elapsed = shown_at.elapsed(); // zero while `shown_at` is in the future
             if elapsed >= total {
                 self.toast = None;
             } else {
@@ -1855,8 +1855,8 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // Salva posição/tamanho da janela quando estabilizar
-        // em tela cheia, o cursor parado some junto com a barra
+        // Saves the window's position/size once it settles
+        // in full screen, an idle cursor goes away along with the bar
         if self.fullscreen && self.photo.is_none() && self.bar_alpha <= 0.0 && !self.onboarding.active {
             ctx.set_cursor_icon(egui::CursorIcon::None);
         }
@@ -1866,7 +1866,7 @@ impl eframe::App for DisckoApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         if self.wall.on() || self.wall_soon.is_some() {
-            self.wall.bye(); // lugar e tamanho da janela já foram guardados ao entrar
+            self.wall.bye(); // the window's place and size were already saved on entering
             return;
         }
         if let Some(win) = &self.winit_window {
@@ -1894,7 +1894,7 @@ fn centered(
     )
 }
 
-/// Devolve o botão e se ele aceita clique.
+/// Returns the button and whether it takes clicks.
 fn draw_update(ctx: &egui::Context, step: Update, alpha: f32) -> (egui::Response, bool) {
     let live = matches!(step, Update::Ready | Update::Failed);
     let label = match step {
@@ -1941,7 +1941,7 @@ fn draw_toast(ctx: &egui::Context, msg: &str, alpha: f32, top: f32) {
 }
 
 fn load_embedded_icon_texture(ctx: &egui::Context) -> Option<TextureHandle> {
-    let bytes = include_bytes!("../recursos/discko.png");
+    let bytes = include_bytes!("../resources/discko.png");
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     let color = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], img.as_raw());
@@ -1956,7 +1956,7 @@ fn save_color_image_png(img: &ColorImage, path: &std::path::Path) -> Result<(), 
         raw.extend_from_slice(&px.to_srgba_unmultiplied());
     }
     let rgba = image::RgbaImage::from_raw(w, h, raw)
-        .ok_or_else(|| "tamanho inválido de screenshot".to_string())?;
+        .ok_or_else(|| "invalid screenshot size".to_string())?;
     rgba.save(path).map_err(|e| e.to_string())
 }
 

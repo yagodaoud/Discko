@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["base", "sala", "som", "nuvem", "app"]
+members = ["base", "room", "sound", "cloud", "app"]
 
 [workspace.package]
 version = "1.1.1"
@@ -9,9 +9,9 @@ license = "MIT"
 
 [workspace.dependencies]
 base = { path = "base" }
-sala = { path = "sala" }
-som = { path = "som" }
-nuvem = { path = "nuvem" }
+room = { path = "room" }
+sound = { path = "sound" }
+cloud = { path = "cloud" }
 egui = { version = "0.38", default-features = false }
 eframe = { version = "0.38", default-features = false, features = ["glow", "wayland", "x11", "default_fonts", "links", "clipboard"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }

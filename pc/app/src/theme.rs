@@ -1,5 +1,5 @@
-//! Sistema visual estilo Spotify Desktop: superfícies sólidas escuras (#121212, #181818, #282828),
-//! cantos de 8 px, pílulas, botão de play redondo claro e verde de destaque só onde liga/toca.
+//! Visual system in the style of Spotify Desktop: solid dark surfaces (#121212, #181818, #282828),
+//! 8 px corners, pills, a light round play button and accent green only where something is on/playing.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -31,7 +31,7 @@ pub const DANGER: Color32 = Color32::from_rgb(0xE8, 0x55, 0x55);
 
 pub const RADIUS: u8 = 8;
 
-/// Configura o estilo global do egui para que nada pareça egui padrão.
+/// Sets up egui's global style so nothing looks like default egui.
 pub fn configure_style(ctx: &egui::Context) {
     let mut style = (*ctx.global_style()).clone();
     style.spacing.item_spacing = vec2(8.0, 8.0);
@@ -112,7 +112,7 @@ pub enum PillStyle {
     Ghost,
 }
 
-/// Botão em pílula estilo Spotify Desktop, com ícone vetorial opcional.
+/// Pill button in the style of Spotify Desktop, with an optional vector icon.
 pub fn pill_button(
     ui: &mut Ui,
     label: &str,
@@ -204,7 +204,7 @@ pub fn pill_button(
     resp
 }
 
-/// Botão circular só de ícone, com destaque verde opcional e pontinho de ativo embaixo.
+/// Round icon-only button, with an optional green accent and a small active dot below.
 pub fn icon_button(
     ui: &mut Ui,
     size: f32,
@@ -248,7 +248,7 @@ pub fn icon_button(
     resp
 }
 
-/// Botão redondo claro de Play/Pausa (marca registrada do estilo Spotify Desktop).
+/// Light round Play/Pause button (a trademark of the Spotify Desktop style).
 pub fn play_circle_button(ui: &mut Ui, diameter: f32, playing: bool, tooltip: &str) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(diameter, diameter), Sense::click());
     if resp.hovered() {
@@ -283,7 +283,7 @@ pub fn play_circle_button(ui: &mut Ui, diameter: f32, playing: bool, tooltip: &s
     resp
 }
 
-/// Barra deslizante fina estilo Spotify (branca em repouso, verde + bolinha branca no hover/arraste).
+/// Thin Spotify-style slider (white at rest, green + white knob on hover/drag).
 /// Retorna `(valor_0_1, mudou_agora, soltou_arraste)`.
 pub fn spotify_slider(
     ui: &mut Ui,
@@ -344,7 +344,7 @@ pub fn spotify_slider(
     (out, changed, released)
 }
 
-/// Interruptor em pílula estilo Spotify Desktop.
+/// Pill switch in the style of Spotify Desktop.
 pub fn spotify_toggle(ui: &mut Ui, on: &mut bool) -> Response {
     let size = vec2(40.0, 22.0);
     let (rect, mut resp) = ui.allocate_exact_size(size, Sense::click());
@@ -373,7 +373,7 @@ pub fn spotify_toggle(ui: &mut Ui, on: &mut bool) -> Response {
     resp
 }
 
-/// Dica flutuante estilo Spotify acima do botão.
+/// Spotify-style floating tooltip above the button.
 pub fn draw_tooltip(ctx: &egui::Context, anchor: Rect, text: &str) {
     let painter = ctx.layer_painter(LayerId::new(Order::Tooltip, Id::unique("discko_tip")));
     let screen = ctx.viewport_rect();
@@ -408,7 +408,7 @@ pub fn draw_tooltip(ctx: &egui::Context, anchor: Rect, text: &str) {
     );
 }
 
-/// Desenha texto truncado com reticências em uma única linha dentro de `rect`.
+/// Draws text truncated with an ellipsis on a single line inside `rect`.
 pub fn draw_truncated_text(
     painter: &Painter,
     rect: Rect,
@@ -435,7 +435,7 @@ pub fn draw_truncated_text(
     painter.galley(pos2(rect.left(), y), galley, color);
 }
 
-/// Formata milissegundos como `m:ss`.
+/// Formats milliseconds as `m:ss`.
 pub fn format_ms(ms: u64) -> String {
     let total_s = ms / 1000;
     let m = total_s / 60;
@@ -443,7 +443,7 @@ pub fn format_ms(ms: u64) -> String {
     format!("{m}:{s:02}")
 }
 
-/// Cache leve de texturas de capas para a biblioteca (mantém memória baixa).
+/// Light cache of cover textures for the library (keeps memory low).
 pub struct CoverCache {
     map: HashMap<(Art, u32), TextureHandle>,
     order: VecDeque<(Art, u32)>,
@@ -491,7 +491,7 @@ impl CoverCache {
     }
 }
 
-/// Desenha uma capa com cantos arredondados (ou círculo para artistas) e reserva elegante.
+/// Draws a cover with rounded corners (or a circle for artists) and an elegant fallback.
 pub fn draw_cover(
     painter: &Painter,
     rect: Rect,
@@ -511,7 +511,7 @@ pub fn draw_cover(
             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
             Color32::WHITE,
         );
-        // Se for redondo ou com raio grande, mascara visualmente com contorno sutil
+        // If round or with a large radius, masks it visually with a subtle outline
         if round {
             painter.circle_stroke(
                 rect.center(),

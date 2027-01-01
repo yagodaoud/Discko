@@ -7,9 +7,9 @@ build = "build.rs"
 
 [dependencies]
 base.workspace = true
-sala.workspace = true
-som.workspace = true
-nuvem.workspace = true
+room.workspace = true
+sound.workspace = true
+cloud.workspace = true
 egui.workspace = true
 eframe.workspace = true
 image.workspace = true

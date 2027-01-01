@@ -20,9 +20,9 @@ jobs:
         with: { persist-credentials: false }
       - name: Test
         run: |
-          swiftc -swift-version 5 nativo/YouTubeMusic.swift nativo/Musica.swift nativo/AppleMusic.swift nativo/Evento.swift nativo/Idioma.swift nativo/testes/main.swift -o "$RUNNER_TEMP/tests"
+          swiftc -swift-version 5 mac/YouTubeMusic.swift mac/Music.swift mac/AppleMusic.swift mac/Event.swift mac/Language.swift mac/tests/main.swift -o "$RUNNER_TEMP/tests"
           "$RUNNER_TEMP/tests"
-      - run: sh pacote.sh
+      - run: sh package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: mac, path: build/Discko.dmg, if-no-files-found: error }
 
@@ -35,10 +35,10 @@ jobs:
       - run: rustup toolchain install 1.101.0 --profile minimal && rustup default 1.101.0
       - run: cargo test --workspace --locked
         working-directory: pc
-      - run: pc\windows\pacote.ps1
+      - run: pc\windows\package.ps1
         shell: pwsh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: windows, path: pc/target/pacotes/*, if-no-files-found: error }
+        with: { name: windows, path: pc/target/packages/*, if-no-files-found: error }
 
   linux:
     runs-on: ubuntu-24.04
@@ -59,9 +59,9 @@ jobs:
           chmod +x appimagetool && echo "$PWD" >> "$GITHUB_PATH"
       - run: cargo test --workspace --locked
         working-directory: pc
-      - run: sh pc/linux/pacote.sh
+      - run: sh pc/linux/package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: linux, path: pc/target/pacotes/*, if-no-files-found: error }
+        with: { name: linux, path: pc/target/packages/*, if-no-files-found: error }
 
   draft:
     if: github.ref_type == 'tag'

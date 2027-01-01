@@ -1,12 +1,12 @@
-//! Dublê de dados para `--foto` e para `DISCKO_FAKE=1` enquanto `som`/`nuvem` estiverem vazios.
+//! Stand-in data for `--photo` and for `DISCKO_FAKE=1` while `sound`/`cloud` are empty.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
 use base::{Art, Command, Item, Kind, Load, Playback, Pixels, Repeat, Track, Verse};
-use nuvem::Login;
-use som::Source;
+use cloud::Login;
+use sound::Source;
 
 pub struct FakeData {
     pub playback: Playback,

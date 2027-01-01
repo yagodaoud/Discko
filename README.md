@@ -1,4 +1,4 @@
-<img src="icone/discko.svg" width="112" alt="">
+<img src="icon/discko.svg" width="112" alt="">
 
 # Discko
 
@@ -49,7 +49,7 @@ On the Mac, a theme is a photo plus the place of each piece. Go to **Settings â†
 2. Drag the light, the record, the covers and the lyrics into place. In photos made with the prompt, the pieces are painted in bright colors, so Discko finds them for you.
 3. Save it, or export a `.disckotheme` file to share. It opens with a double-click.
 
-Themes only hold images and positions, never code. Windows and Linux can't open themes yet. The [format](docs/temas.md) is documented in Portuguese.
+Themes only hold images and positions, never code. Windows and Linux can't open themes yet. The [format](docs/themes.md) is documented.
 
 ## Inside Spotify
 
@@ -62,7 +62,7 @@ git clone https://github.com/yagodaoud/Discko.git
 cd Discko
 ```
 
-**macOS** (Swift, in `nativo/`) needs Apple's Command Line Tools: `sh build.sh`, then `open build/Discko.app`.
+**macOS** (Swift, in `mac/`) needs Apple's Command Line Tools: `sh build.sh`, then `open build/Discko.app`.
 
 **Windows and Linux** (Rust, in `pc/`) need [Rust](https://rustup.rs): `cd pc`, then `cargo run --release -p app`.
 

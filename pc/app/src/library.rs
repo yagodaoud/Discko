@@ -1,5 +1,5 @@
-//! Painel lateral direito da Biblioteca: busca, abas Playlists / Fila / Recentes,
-//! página de playlist com capa grande + Tocar/Aleatório, e rolagem virtualizada (`show_rows`).
+//! Library side panel on the right: search, Playlists / Queue / Recents tabs,
+//! playlist page with a big cover + Play/Shuffle, and virtualized scrolling (`show_rows`).
 
 use std::time::{Duration, Instant};
 
@@ -8,7 +8,7 @@ use egui::{
     Align2, Area, Color32, CornerRadius, CursorIcon, Id, Layout, Order, Rect, ScrollArea, Sense,
     Stroke, StrokeKind, TextEdit, TextureHandle, Ui, pos2, vec2,
 };
-use nuvem::Login;
+use cloud::Login;
 
 use base::tr;
 use crate::{fonts, icons, morph, theme};
@@ -46,19 +46,19 @@ pub struct LibraryState {
     pub added_feedback: Option<(String, Instant)>,
     pub bloom: morph::Bloom,
     pub last_rect: Option<Rect>,
-    /// Aberta pela lupa: o painel nasce dela.
+    /// Opened from the magnifier: the panel grows out of it.
     pub by_search: bool,
     page: Page,
 }
 
-/// Passagem entre a lista e a playlist: a capa voa da linha para o topo, e volta.
+/// Transition between the list and the playlist: the cover flies from the row to the top, and back.
 #[derive(Default)]
 struct Page {
     uri: Option<String>,
     item: Option<Item>,
     row: Option<Rect>,
     hero: Option<Rect>,
-    /// 0 = acabou de sair, 1 = pousou.
+    /// 0 = just left, 1 = landed.
     flight: Option<morph::Spring>,
     age: f32,
 }
@@ -68,7 +68,7 @@ fn clicked_cover() -> Id {
 }
 
 impl LibraryState {
-    /// Anda a passagem; devolve o quanto a página nova já apareceu.
+    /// Advances the transition; returns how much of the new page already shows.
     fn turn_page(&mut self, ctx: &egui::Context) -> f32 {
         let dt = ctx.input(|i| i.stable_dt).clamp(0.001, 0.05);
         let page = &mut self.page;
@@ -99,7 +99,7 @@ impl LibraryState {
         shown
     }
 
-    /// A capa no meio do voo, por cima da página.
+    /// The cover mid-flight, on top of the page.
     fn draw_flight(
         &self,
         ui: &Ui,
@@ -118,7 +118,7 @@ impl LibraryState {
     }
 }
 
-/// Capa grande; enquanto ela não chega, a miniatura da lista serve.
+/// Big cover; until it arrives, the list thumbnail will do.
 fn hero_cover<'a>(
     ui: &Ui,
     item: &Item,
@@ -149,7 +149,7 @@ impl Default for LibraryState {
 }
 
 impl LibraryState {
-    /// Atualiza debounce da busca; retorna `Some(delay)` se precisar de repaint futuro.
+    /// Updates the search debounce; returns `Some(delay)` if a future repaint is needed.
     pub fn tick_debounce(&mut self) -> Option<Duration> {
         if self.query == self.debounced_query {
             self.last_typed = None;
@@ -277,7 +277,7 @@ pub fn show(
     inset(ctx) * bloom.side
 }
 
-/// Espaço que o painel ocupa à direita.
+/// Space the panel takes on the right.
 fn inset(ctx: &egui::Context) -> f32 {
     (ctx.viewport_rect().width() - 24.0).clamp(300.0, 384.0) + 24.0
 }
@@ -290,7 +290,7 @@ fn show_root(
     fetch_cover: &mut impl FnMut(&Art, u32) -> Option<Pixels>,
     actions: &mut Vec<LibraryAction>,
 ) {
-    // Cabeçalho
+    // Header
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(tr("Biblioteca"))
@@ -308,7 +308,7 @@ fn show_root(
 
     ui.add_space(10.0);
 
-    // Caixa de busca em pílula
+    // Pill-shaped search box
     let search_w = ui.available_width();
     let (search_rect, _) = ui.allocate_exact_size(vec2(search_w, 38.0), Sense::hover());
     let has_text = !state.query.is_empty();
@@ -386,13 +386,13 @@ fn show_root(
 
     ui.add_space(10.0);
 
-    // Se estiver buscando, mostra resultados da busca
+    // While searching, shows the search results
     if !state.query.trim().is_empty() {
         show_search_results(ui, state, data, covers, fetch_cover, actions);
         return;
     }
 
-    // Abas em pílula: Playlists / Fila / Recentes
+    // Pill tabs: Playlists / Queue / Recents
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         for (tab, label) in [
@@ -569,7 +569,7 @@ fn show_search_results(
     let current_key = data.now.track.as_ref().map(|t| t.key.as_str()).unwrap_or("");
 
     if !logged_in {
-        // Filtra nos recentes locais e oferece conectar
+        // Filters the local recents and offers to connect
         let q = state.query.trim().to_lowercase();
         let local: Vec<Item> = data
             .recents
@@ -680,7 +680,7 @@ fn show_detail(
     fetch_cover: &mut impl FnMut(&Art, u32) -> Option<Pixels>,
     actions: &mut Vec<LibraryAction>,
 ) {
-    // Topo: Voltar + título da origem + Fechar
+    // Top: Back + title of the origin + Close
     ui.horizontal(|ui| {
         if theme::icon_button(ui, 30.0, 15.0, icons::Icon::Back, false, false, "Voltar (Esc)")
             .clicked()
@@ -708,7 +708,7 @@ fn show_detail(
 
     ui.add_space(6.0);
 
-    // Hero da playlist: capa grande, título, subtítulo e botões Tocar + Aleatório
+    // Playlist hero: big cover, title, subtitle and Play + Shuffle buttons
     let cover_s = if ui.available_height() < 520.0 { 112.0 } else { 152.0 };
     let w = ui.available_width();
     let (hero_cover_rect, _) = ui.allocate_exact_size(vec2(w, cover_s), Sense::hover());
@@ -927,7 +927,7 @@ fn draw_item_row(
     let round = matches!(item.kind, Kind::Artist);
     theme::draw_cover(painter, cover_rect, tex, round, 4);
 
-    // No hover: mostra play na capa; se estiver tocando sem hover: mostra equalizador verde
+    // On hover: play on the cover; playing without hover: green equalizer
     if hovered {
         let cr = if round { CornerRadius::same(21) } else { CornerRadius::same(4) };
         painter.rect_filled(cover_rect, cr, Color32::from_black_alpha(155));
@@ -943,7 +943,7 @@ fn draw_item_row(
         icons::draw(painter, ic_r, icons::Icon::Equalizer, theme::ACCENT);
     }
 
-    // Ação à direita (duração ou botão + de fila no hover, ou seta para playlist)
+    // Action on the right (duration or the queue + button on hover, or an arrow for a playlist)
     let right_reserve = if matches!(item.kind, Kind::Playlist) {
         28.0
     } else if show_duration || can_enqueue {

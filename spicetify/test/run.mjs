@@ -8,7 +8,7 @@ import { join, normalize } from "node:path";
 const root = new URL("../..", import.meta.url).pathname, out = process.argv[2] || join(tmpdir(), "discko-spicetify"); mkdirSync(out, { recursive: true });
 const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const page = `<!doctype html><meta charset=utf8><body style="margin:0;background:#121212"><div class=Root__top-container><div class=side-panel></div><div class=Root__now-playing-bar data-testid=now-playing-bar style="position:fixed;left:0;right:0;bottom:0;height:72px;background:#000"></div></div><script>
-window.disckoPhotos="/nativo/img/";
+window.disckoPhotos="/photos/";
 const on={},store={};const names=[["Golden Hour Drive","The Lanterns","Late Light"],["Paper Boats","Ana Sol, Miro","Riverside"],["Slow Orbit","Night Kiosk","Orbiting"],["Um título bem comprido para ver onde a linha quebra","Banda","Outro disco"],["Blue Room","Vera","Blue Room"],["Last Tram","Otto","Tramlines"]];
 let n=0,playing=true,base=60000,since=performance.now();const pos=()=>playing?base+performance.now()-since:base;const set=(v)=>{base=v;since=performance.now()};
 const song=(i)=>({uri:"spotify:track:"+i,metadata:{title:names[i%6][0],artist_name:names[i%6][1],album_title:names[i%6][2],album_uri:"spotify:album:"+i%6,artist_uri:"spotify:artist:"+i%6,image_xlarge_url:"spotify:image:"+i%6}});
@@ -19,7 +19,10 @@ window.Spicetify={Locale:{getLocale:()=>new URLSearchParams(location.search).get
 Playbar:{Button:class{constructor(l,i,f){window.toggle=f;this.element=document.createElement("button")}set active(v){}}},
 Player:{data:{item:song(0)},addEventListener:(t,f)=>(on[t]||=[]).push(f),removeEventListener:(t,f)=>on[t]=on[t].filter(x=>x!==f),getDuration:()=>200000,getProgress:pos,isPlaying:()=>playing,togglePlay(){base=pos();since=performance.now();playing=!playing;fire("onplaypause")},next(){n++;set(0);this.data={item:song(n)};fire("songchange")},back(){},seek:set,playUri:u=>window.played=u}};
 </script><script src="/spicetify/discko.js"></script>`;
-const server = createServer((q, r) => { const u = new URL(q.url, "http://x"); if (u.pathname === "/") return r.setHeader("content-type", "text/html"), r.end(page); const f = join(root, normalize(u.pathname)); if (!f.startsWith(root) || !existsSync(f)) return (r.statusCode = 404), r.end(); r.setHeader("content-type", f.endsWith(".js") ? "text/javascript" : "image/webp"); r.end(readFileSync(f)); }).listen(0, "127.0.0.1");
+// The extension uses the photo names published at tag 1.1.0; here they come from this repository.
+const names = { mascara: "mask", larga: "wide", alta: "tall", manha: "morning", noite: "night", chuva: "rain", dourada: "golden", neve: "snow", cidade: "city", folhas: "leaves" };
+const local = (p) => p.startsWith("/photos/") ? "/mac/img/" + p.slice(8).replace(/[a-z]+/g, (w) => names[w] || w) : p;
+const server = createServer((q, r) => { const u = new URL(q.url, "http://x"); if (u.pathname === "/") return r.setHeader("content-type", "text/html"), r.end(page); const f = join(root, normalize(local(u.pathname))); if (!f.startsWith(root) || !existsSync(f)) return (r.statusCode = 404), r.end(); r.setHeader("content-type", f.endsWith(".js") ? "text/javascript" : "image/webp"); r.end(readFileSync(f)); }).listen(0, "127.0.0.1");
 await new Promise((r) => server.once("listening", r)); const url = `http://127.0.0.1:${server.address().port}/`;
 const profile = mkdtempSync(join(tmpdir(), "discko-chrome-")), proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--mute-audio", "--window-size=1440,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 const ws = new WebSocket(await new Promise((ok) => proc.stderr.on("data", (d) => { const m = /ws:\/\/\S+/.exec(d); if (m) ok(m[0]); }))); await new Promise((r) => (ws.onopen = r));

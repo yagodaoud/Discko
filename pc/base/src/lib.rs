@@ -1,10 +1,10 @@
-//! Tipos que as partes do Discko trocam entre si. Mudou aqui, mudou pra todo mundo.
-pub mod idioma;
-pub use idioma::{tr, tr1};
+//! Types that Discko's parts exchange. Change it here and it changes for everyone.
+pub mod language;
+pub use language::{tr, tr1};
 
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
-/// Chamado de qualquer thread quando há novidade: a janela se redesenha.
+/// Called from any thread when there is news: the window redraws.
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
 pub type Pixels = Arc<image::RgbaImage>;
 
@@ -12,43 +12,43 @@ pub type Pixels = Arc<image::RgbaImage>;
 pub enum Art {
     #[default]
     None,
-    /// Só https.
+    /// https only.
     Url(String),
     File(PathBuf),
-    /// Imagem comprimida (o Windows entrega a capa assim).
+    /// Compressed image (that's how Windows hands over the cover).
     Bytes(Arc<[u8]>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Track {
-    /// Igual enquanto for a mesma faixa. É o endereço `spotify:track:…` quando se sabe qual é.
+    /// Equal for as long as it's the same track. It's the `spotify:track:…` address when that is known.
     pub key: String,
     pub title: String,
     pub artist: String,
     pub album: String,
     pub art: Art,
-    /// 0: não se sabe.
+    /// 0: unknown.
     pub duration_ms: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Repeat { #[default] Off, All, One }
 
-/// O que o app de música está fazendo. `None` nos campos: o app não oferece isso, e o botão some.
+/// What the music app is doing. `None` in a field: the app doesn't offer it, and the button goes away.
 #[derive(Clone, Debug)]
 pub struct Playback {
     pub track: Option<Track>,
     pub playing: bool,
-    /// Posição no instante `at`; ver `position`.
+    /// Position at the instant `at`; see `position`.
     pub position_ms: u64,
     pub at: Instant,
     pub volume: Option<u8>,
     pub shuffle: Option<bool>,
     pub repeat: Option<Repeat>,
     pub can_seek: bool,
-    /// Nome para mostrar: "Spotify", "Spotifast", "Apple Music"…
+    /// Name to show: "Spotify", "Spotifast", "Apple Music"…
     pub app: String,
-    /// Entende endereços `spotify:`.
+    /// Understands `spotify:` addresses.
     pub spotify: bool,
 }
 impl Default for Playback {
@@ -57,7 +57,7 @@ impl Default for Playback {
     }
 }
 impl Playback {
-    /// Posição agora, sem passar do fim.
+    /// Position now, never past the end.
     pub fn position(&self) -> u64 {
         let p = self.position_ms + if self.playing { self.at.elapsed().as_millis() as u64 } else { 0 };
         match self.track.as_ref().map_or(0, |t| t.duration_ms) { 0 => p, d => p.min(d) }
@@ -73,18 +73,18 @@ pub enum Command {
     Volume(u8),
     Shuffle(bool),
     Repeat(Repeat),
-    /// Toca um endereço `spotify:`.
+    /// Plays a `spotify:` address.
     Play(String),
-    /// Traz o app de música para a frente (ou abre).
+    /// Brings the music app forward (or opens it).
     Open,
 }
 
-/// Uma linha de lista: faixa, playlist, álbum ou artista.
+/// A list row: track, playlist, album or artist.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Item {
     pub uri: String,
     pub title: String,
-    /// Embaixo do título: artista, "32 músicas", "Álbum · Fulano"…
+    /// Below the title: artist, "32 songs", "Album · Someone"…
     pub subtitle: String,
     pub album: String,
     pub art: Art,
@@ -94,13 +94,13 @@ pub struct Item {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Kind { #[default] Track, Playlist, Album, Artist }
 
-/// Pedido que chega depois.
+/// A request that arrives later.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Load<T> {
     #[default]
     Loading,
     Ready(T),
-    /// Frase pronta para mostrar.
+    /// A sentence ready to show.
     Failed(String),
 }
 

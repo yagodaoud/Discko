@@ -81,13 +81,13 @@ name = "app"
 version = "1.1.1"
 dependencies = [
  "base",
+ "cloud",
  "eframe",
  "egui",
  "image",
  "libc",
- "nuvem",
- "sala",
- "som",
+ "room",
+ "sound",
  "windows",
  "winit",
  "winresource",
@@ -509,6 +509,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6972a9d60fcd316c19fb3fd476a164a844692b6941f705552e4787a66217f44c"
 dependencies = [
  "error-code",
+]
+
+[[package]]
+name = "cloud"
+version = "1.1.1"
+dependencies = [
+ "base",
+ "getrandom 0.3.4",
+ "image",
+ "keyring",
+ "rustls",
+ "serde_json",
+ "sha2",
+ "ureq",
 ]
 
 [[package]]
@@ -2072,20 +2086,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nuvem"
-version = "1.1.1"
-dependencies = [
- "base",
- "getrandom 0.3.4",
- "image",
- "keyring",
- "rustls",
- "serde_json",
- "sha2",
- "ureq",
-]
-
-[[package]]
 name = "objc-sys"
 version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2800,6 +2800,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "room"
+version = "1.1.1"
+dependencies = [
+ "base",
+ "chrono",
+ "eframe",
+ "egui",
+ "image",
+ "winit",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2925,18 +2937,6 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
-
-[[package]]
-name = "sala"
-version = "1.1.1"
-dependencies = [
- "base",
- "chrono",
- "eframe",
- "egui",
- "image",
- "winit",
-]
 
 [[package]]
 name = "schannel"
@@ -3255,7 +3255,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "som"
+name = "sound"
 version = "1.1.1"
 dependencies = [
  "base",

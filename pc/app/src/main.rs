@@ -1,9 +1,9 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-mod acesa;
+mod awake;
 mod app;
 mod bar;
-mod cheia;
+mod fullscreen;
 mod clock;
 mod fake;
 mod fonts;
@@ -11,7 +11,7 @@ mod icons;
 mod library;
 mod morph;
 mod onboarding;
-mod parede;
+mod wall;
 mod settings;
 mod single;
 mod theme;
@@ -24,8 +24,8 @@ use std::sync::{
 
 use base::Notify;
 use egui::{IconData, ViewportBuilder, vec2};
-use nuvem::Cloud;
-use som::Players;
+use cloud::Cloud;
+use sound::Players;
 
 fn main() -> eframe::Result {
     let photo_dir = parse_photo_arg();
@@ -34,7 +34,7 @@ fn main() -> eframe::Result {
     let egui_ctx_slot: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
     let activate_flag = Arc::new(AtomicBool::new(false));
 
-    // Uma instância só (ignora no modo `--foto` para não colidir com instância aberta)
+    // A single instance (skipped in `--photo` mode so it doesn't clash with an open one)
     let instance_guard = if photo_dir.is_none() {
         let flag = Arc::clone(&activate_flag);
         let slot = Arc::clone(&egui_ctx_slot);
@@ -63,7 +63,7 @@ fn main() -> eframe::Result {
     });
 
     let cloud = Cloud::start(Arc::clone(&notify));
-    base::idioma::choose(&cloud.pref("idioma").unwrap_or_default());
+    base::language::choose(&cloud.pref("idioma").unwrap_or_default());
     let players = Players::start(notify);
 
     let mut viewport = ViewportBuilder::default()
@@ -92,7 +92,7 @@ fn main() -> eframe::Result {
             .filter(|&h| (360.0..=4320.0).contains(&h))
             .unwrap_or(760.0);
         viewport = viewport.with_inner_size(vec2(saved_w, saved_h));
-        // a posição é aplicada no primeiro quadro, por `restore_place`
+        // the position is applied on the first frame, by `restore_place`
     }
 
     let options = eframe::NativeOptions {
@@ -115,16 +115,16 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(app::DisckoApp::new(cc, startup)))),
     );
-    // versão nova: só abre depois de soltar a trava de instância única
+    // new version: only opens after releasing the single instance lock
     drop(instance_guard);
-    nuvem::relaunch();
+    cloud::relaunch();
     done
 }
 
 fn parse_photo_arg() -> Option<PathBuf> {
     let mut args = std::env::args_os().skip(1);
     while let Some(a) = args.next() {
-        if a == "--foto" {
+        if a == "--photo" {
             return args.next().map(PathBuf::from);
         }
     }
@@ -132,7 +132,7 @@ fn parse_photo_arg() -> Option<PathBuf> {
 }
 
 fn load_window_icon() -> Option<IconData> {
-    let bytes = include_bytes!("../recursos/discko.png");
+    let bytes = include_bytes!("../resources/discko.png");
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (width, height) = img.dimensions();
     Some(IconData {
@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn embedded_icon_decodes_256() {
-        let icon = load_window_icon().expect("icone embutido deve decodificar");
+        let icon = load_window_icon().expect("the embedded icon should decode");
         assert_eq!((icon.width, icon.height), (256, 256));
         assert_eq!(icon.rgba.len(), 256 * 256 * 4);
     }

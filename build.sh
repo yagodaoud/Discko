@@ -1,15 +1,15 @@
 #!/bin/sh
-# Compila e monta build/Discko.app
+# Builds and assembles build/Discko.app
 set -e
 cd "$(dirname "$0")"
 A=build/Discko.app/Contents
 rm -rf build/Discko.app; mkdir -p $A/MacOS $A/Resources
-# um executável só, para os Macs com chip Apple e com Intel
+# one executable for both Apple silicon and Intel Macs
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-for c in arm64 x86_64; do swiftc -O -swift-version 5 -module-name Discko -target $c-apple-macos14.0 nativo/*.swift -o "$T/$c"; done
+for c in arm64 x86_64; do swiftc -O -swift-version 5 -module-name Discko -target $c-apple-macos14.0 mac/*.swift -o "$T/$c"; done
 lipo -create "$T/arm64" "$T/x86_64" -output $A/MacOS/Discko
-clang -O2 -dynamiclib -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -framework Foundation -framework ImageIO nativo/NowPlaying.m -o $A/Resources/NowPlaying.dylib
-cp -R nativo/img nativo/temas $A/Resources/; cp icone/Discko.icns $A/Resources/
+clang -O2 -dynamiclib -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -framework Foundation -framework ImageIO mac/NowPlaying.m -o $A/Resources/NowPlaying.dylib
+cp -R mac/img mac/themes $A/Resources/; cp icon/Discko.icns $A/Resources/
 cat > $A/Info.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -30,9 +30,9 @@ cat > $A/Info.plist <<'P'
 <key>NSAppleEventsUsageDescription</key><string>To show the song playing in Spotify or Music and control play, pause and track.</string>
 </dict></plist>
 P
-# o pedido de permissão do macOS sai no idioma do sistema
+# the macOS permission prompt follows the system language
 mkdir -p $A/Resources/en.lproj $A/Resources/pt-BR.lproj
 echo '"NSAppleEventsUsageDescription" = "To show the song playing in Spotify or Music and control play, pause and track.";' > $A/Resources/en.lproj/InfoPlist.strings
 echo '"NSAppleEventsUsageDescription" = "Para mostrar a música que está tocando no Spotify ou no Música e controlar play, pausa e faixa.";' > $A/Resources/pt-BR.lproj/InfoPlist.strings
 codesign --force --sign - build/Discko.app
-echo "Pronto: $PWD/build/Discko.app"
+echo "Done: $PWD/build/Discko.app"

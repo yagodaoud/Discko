@@ -1,15 +1,15 @@
-; Instalador do Windows: só para a pessoa, sem pedir senha de administrador.
-#ifndef Versao
-  #define Versao "0.0.0"
+; Windows installer: for this person only, without asking for an administrator password.
+#ifndef Version
+  #define Version "0.0.0"
 #endif
 [Setup]
 AppId={{6E0B3B52-5D0E-4C53-9B62-D15CC0D15CC0}
 AppName=Discko
-AppVersion={#Versao}
-AppVerName=Discko {#Versao}
+AppVersion={#Version}
+AppVerName=Discko {#Version}
 AppPublisher=Discko
 AppPublisherURL=https://github.com/yagodaoud/Discko
-VersionInfoVersion={#Versao}
+VersionInfoVersion={#Version}
 DefaultDirName={localappdata}\Programs\Discko
 DisableProgramGroupPage=yes
 DisableDirPage=yes
@@ -19,8 +19,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputBaseFilename=Discko-Windows-Setup
-OutputDir=..\target\pacotes
-SetupIconFile=..\app\recursos\discko.ico
+OutputDir=..\target\packages
+SetupIconFile=..\app\resources\discko.ico
 UninstallDisplayIcon={app}\discko.exe
 UninstallDisplayName=Discko
 WizardStyle=modern
@@ -46,15 +46,15 @@ Name: "{autodesktop}\Discko"; Filename: "{app}\discko.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\discko.exe"; Description: "{cm:LaunchProgram,Discko}"; Flags: nowait postinstall skipifsilent
-; o próprio Discko chamou o instalador para se atualizar: abre de novo no fim
-Filename: "{app}\discko.exe"; Flags: nowait; Check: Atualizando
+; Discko itself called the installer to update: open it again at the end ("abrir" means "open"; released versions send it)
+Filename: "{app}\discko.exe"; Flags: nowait; Check: Updating
 
 [UninstallDelete]
-; só o que dá para baixar de novo; preferências e recentes ficam para uma reinstalação
+; only what can be downloaded again; preferences and recents stay for a reinstall
 Type: filesandordirs; Name: "{localappdata}\Discko"
 
 [Code]
-function Atualizando: Boolean;
+function Updating: Boolean;
 begin
   Result := ExpandConstant('{param:abrir|0}') = '1';
 end;

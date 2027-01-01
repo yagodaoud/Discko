@@ -1,6 +1,6 @@
-//! Barra de controle flutuante embaixo, estilo Spotify Desktop.
-//! Sem curtir; esconde botões cujos recursos são `None` em `Playback`; aparece no movimento do mouse
-//! e some após ~2,5 s com fade (a menos que esteja fixada ou com painel aberto).
+//! Floating control bar at the bottom, in the style of Spotify Desktop.
+//! No like button; hides buttons whose features are `None` in `Playback`; appears on mouse movement
+//! and fades away after ~2.5 s (unless pinned or with a panel open).
 
 use base::{Playback, Repeat};
 use egui::{
@@ -8,7 +8,7 @@ use egui::{
     pos2, vec2,
 };
 
-use crate::{fonts, icons, morph, parede, theme};
+use crate::{fonts, icons, morph, wall, theme};
 
 pub enum BarAction {
     PlayPause,
@@ -37,7 +37,7 @@ pub struct BarState {
     pub last_rect: Option<Rect>,
     pub popover_rect: Option<Rect>,
     pub popover: morph::Bloom,
-    /// Onde estão os botões que abrem painéis: é de lá que eles nascem.
+    /// Where the buttons that open panels are: that's where the panels grow from.
     pub gear: Option<Rect>,
     pub queue: Option<Rect>,
     pub find: Option<Rect>,
@@ -68,7 +68,7 @@ pub struct BarContext<'a> {
     pub library_open: bool,
     pub settings_open: bool,
     pub multi_monitor: bool,
-    /// Largura ocupada por um painel lateral à direita (para centralizar a barra no espaço livre).
+    /// Width taken by a side panel on the right (to center the bar in the free space).
     pub right_inset: f32,
     pub alpha: f32,
 }
@@ -131,7 +131,7 @@ pub fn show(
                 0.0
             } else if compact {
                 138.0
-            } else if parede::AVAILABLE && bc.multi_monitor {
+            } else if wall::AVAILABLE && bc.multi_monitor {
                 207.0
             } else {
                 172.0
@@ -151,7 +151,7 @@ pub fn show(
                 pos2(center_right.max(center_left + 160.0), inner.bottom()),
             );
 
-            // Coluna esquerda: Letra, Temas, Monitor, Tela cheia, Papel de parede, Fixar
+            // Left column: Lyrics, Themes, Display, Full screen, Wallpaper, Pin
             if left_w > 0.0 {
                 let left_rect = Rect::from_min_max(
                     pos2(inner.left(), inner.top()),
@@ -225,7 +225,7 @@ pub fn show(
                             actions.push(BarAction::ToggleFullscreen);
                         }
 
-                        if parede::AVAILABLE
+                        if wall::AVAILABLE
                             && !compact
                             && theme::icon_button(ui, btn_s, ic_s, icons::Icon::Wallpaper, false, false, "Papel de parede: atrás dos ícones").clicked()
                         {
@@ -249,7 +249,7 @@ pub fn show(
                 });
             }
 
-            // Coluna central: Transporte em cima + Tempo/Progresso embaixo
+            // Center column: transport on top + time/progress below
             let top_center = Rect::from_min_max(
                 center_rect.min,
                 pos2(center_rect.right(), center_rect.top() + 40.0),
@@ -345,7 +345,7 @@ pub fn show(
                 });
             });
 
-            // Linha de progresso e tempos
+            // Progress line and times
             ui.scope_builder(egui::UiBuilder::new().max_rect(bot_center), |ui| {
                 let dur = bc.now.track.as_ref().map_or(0, |t| t.duration_ms);
                 let live_pos = bc.now.position();
@@ -408,7 +408,7 @@ pub fn show(
                 });
             });
 
-            // Coluna direita: Busca / Fila / Ajustes em cima + Volume embaixo (se disponível)
+            // Right column: Search / Queue / Settings on top + Volume below (if available)
             let right_rect = Rect::from_min_max(
                 pos2(inner.right() - right_w, inner.top()),
                 inner.max,
@@ -515,7 +515,7 @@ pub fn show(
             }
         });
 
-    // Popover de temas acima do botão de paleta: cresce dele e volta para ele
+    // Theme popover above the palette button: grows out of it and goes back to it
     if themes_anchor.is_none() {
         state.theme_popover = false;
         state.popover.set(false);
@@ -537,7 +537,7 @@ fn show_theme_popover(
     let cols = 4usize;
     let cell_w = 80.0;
     let cell_h = 72.0;
-    let rows = (sala::THEMES.len() + cols - 1) / cols;
+    let rows = (room::THEMES.len() + cols - 1) / cols;
     let pop_w = cols as f32 * cell_w + 24.0;
     let pop_h = rows as f32 * cell_h + 44.0;
 
@@ -577,7 +577,7 @@ fn show_theme_popover(
             );
 
             let grid_origin = pos2(pop_rect.left() + 12.0, pop_rect.top() + 34.0);
-            for (i, t) in sala::THEMES.iter().enumerate() {
+            for (i, t) in room::THEMES.iter().enumerate() {
                 let col = i % cols;
                 let row = i / cols;
                 let cell = Rect::from_min_size(

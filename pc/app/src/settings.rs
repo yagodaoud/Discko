@@ -1,12 +1,12 @@
-//! Painel lateral direito de Ajustes: temas com amostras de cor, app de música, letra,
-//! relógio de descanso, barra sempre visível, abrir em tela cheia, monitor e conta.
+//! Settings side panel on the right: themes with color swatches, music app, lyrics,
+//! rest clock, always visible bar, opening in full screen, display and account.
 
 use egui::{
     Align2, Area, CornerRadius, CursorIcon, Id, Layout, Order, Rect, ScrollArea, Sense, Stroke,
     StrokeKind, Ui, pos2, vec2,
 };
-use nuvem::Login;
-use som::Source;
+use cloud::Login;
+use sound::Source;
 
 use base::tr;
 use crate::{fonts, icons, morph, theme};
@@ -23,8 +23,8 @@ pub struct MonitorEntry {
 pub enum SettingsAction {
     Close,
     SelectTheme(&'static str),
-    /// Detalhes da sala; `true` quando é para guardar (o controle deslizante já foi solto).
-    SetDecor(sala::Decor, bool),
+    /// Room details; `true` when it's time to save (the slider was already released).
+    SetDecor(room::Decor, bool),
     SelectSource(Option<String>),
     SetLyrics(bool),
     SetRestMinutes(u32),
@@ -39,7 +39,7 @@ pub enum SettingsAction {
     DisconnectSpotify,
     ReplayOnboarding,
     PreviewRestClock,
-    /// "auto", "pt" ou "en".
+    /// "auto", "pt" or "en".
     SetLanguage(&'static str),
 }
 
@@ -61,7 +61,7 @@ impl Default for SettingsState {
 
 pub struct SettingsView<'a> {
     pub theme_id: &'a str,
-    pub decor: sala::Decor,
+    pub decor: room::Decor,
     pub chosen_source: Option<&'a str>,
     pub sources: &'a [Source],
     pub show_lyrics: bool,
@@ -124,7 +124,7 @@ pub fn show(
             let inner = rect.shrink2(vec2(14.0, 14.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
                 ui.multiply_opacity(bloom.content_alpha());
-                // Cabeçalho
+                // Header
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new(tr("Ajustes"))
@@ -156,18 +156,18 @@ pub fn show(
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 14.0;
 
-                        // 1. Tema da sala
+                        // 1. Room theme
                         section_card(ui, "TEMA DA SALA", |ui| {
                             let cols = 4usize;
                             let avail = ui.available_width();
                             let cell_w = (avail / cols as f32).floor();
                             let cell_h = 70.0;
-                            let rows = (sala::THEMES.len() + cols - 1) / cols;
+                            let rows = (room::THEMES.len() + cols - 1) / cols;
                             let (grid_rect, _) = ui.allocate_exact_size(
                                 vec2(avail, rows as f32 * cell_h),
                                 Sense::hover(),
                             );
-                            for (i, t) in sala::THEMES.iter().enumerate() {
+                            for (i, t) in room::THEMES.iter().enumerate() {
                                 let col = i % cols;
                                 let row = i / cols;
                                 let cell = Rect::from_min_size(
@@ -213,7 +213,7 @@ pub fn show(
 
                         section_card(ui, "DETALHES DA SALA", |ui| details(ui, view.decor, actions));
 
-                        // 2. App de música
+                        // 2. Music app
                         section_card(ui, "APP DE MÚSICA", |ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
@@ -264,7 +264,7 @@ pub fn show(
                             }
                         });
 
-                        // 3. Sala e janela
+                        // 3. Room and window
                         section_card(ui, "SALA E JANELA", |ui| {
                             let mut lyrics = view.show_lyrics;
                             if toggle_row(ui, "Letra na parede", Some("Clique num verso para pular até ele"), &mut lyrics) {
@@ -286,8 +286,8 @@ pub fn show(
                                 actions.push(SettingsAction::SetAwake(awake));
                             }
                             hairline(ui);
-                            if crate::parede::AVAILABLE {
-                                let mut wall = false; // com ele ligado os ajustes não aparecem
+                            if crate::wall::AVAILABLE {
+                                let mut wall = false; // with it on, the settings don't show
                                 if toggle_row(ui, "Papel de parede", Some("Atrás dos ícones da área de trabalho"), &mut wall) {
                                     actions.push(SettingsAction::EnterWall);
                                 }
@@ -299,7 +299,7 @@ pub fn show(
                                 hairline(ui);
                             }
 
-                            // Relógio de descanso
+                            // Rest clock
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
                                     ui.spacing_mut().item_spacing.y = 1.0;
@@ -399,7 +399,7 @@ pub fn show(
                             }
                         });
 
-                        // 4. Conta do Spotify
+                        // 4. Spotify account
                         section_card(ui, "CONTA DO SPOTIFY", |ui| {
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
@@ -454,7 +454,7 @@ pub fn show(
                             });
                         });
 
-                        // 5. Idioma
+                        // 5. Language
                         section_card(ui, "IDIOMA", |ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
@@ -512,7 +512,7 @@ pub fn show(
     inset(ctx) * bloom.side
 }
 
-/// Espaço que o painel ocupa à direita.
+/// Space the panel takes on the right.
 fn inset(ctx: &egui::Context) -> f32 {
     (ctx.viewport_rect().width() - 24.0).clamp(300.0, 384.0) + 24.0
 }
@@ -538,8 +538,8 @@ fn section_card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
     });
 }
 
-/// Abajur, toca-discos, madeira e clima: valem em todos os temas, e a sala muda na hora.
-fn details(ui: &mut Ui, now: sala::Decor, actions: &mut Vec<SettingsAction>) {
+/// Lamp, turntable, wood and weather: they apply to every theme, and the room changes right away.
+fn details(ui: &mut Ui, now: room::Decor, actions: &mut Vec<SettingsAction>) {
     let mut d = now;
     let mut keep = false;
     for (id, title, less, more, value) in [
@@ -565,7 +565,7 @@ fn details(ui: &mut Ui, now: sala::Decor, actions: &mut Vec<SettingsAction>) {
             true,
         );
         if changed {
-            // o meio segura o controle: é a foto como ela é
+            // the middle holds the control: that's the photo as it is
             let n = (f * 200.0).round() as i32 - 100;
             *value = if n.abs() < 7 { 0 } else { n };
         }
@@ -573,8 +573,8 @@ fn details(ui: &mut Ui, now: sala::Decor, actions: &mut Vec<SettingsAction>) {
     }
     hairline(ui);
     for (title, all, value) in [
-        ("Toca-discos", &sala::DECKS, &mut d.deck),
-        ("Madeira", &sala::WOODS, &mut d.wood),
+        ("Toca-discos", &room::DECKS, &mut d.deck),
+        ("Madeira", &room::WOODS, &mut d.wood),
     ] {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -603,7 +603,7 @@ fn details(ui: &mut Ui, now: sala::Decor, actions: &mut Vec<SettingsAction>) {
     name(ui, "Clima");
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-        for (id, title) in sala::AIRS {
+        for (id, title) in room::AIRS {
             let style = if d.air == id {
                 theme::PillStyle::ActiveWhite
             } else {
@@ -615,13 +615,13 @@ fn details(ui: &mut Ui, now: sala::Decor, actions: &mut Vec<SettingsAction>) {
             }
         }
     });
-    if now != sala::Decor::default() {
+    if now != room::Decor::default() {
         hairline(ui);
         ui.horizontal(|ui| {
             note(ui, tr("Em todos os temas"));
             ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::pill_button(ui, "Voltar ao padrão", None, theme::PillStyle::Ghost, 28.0).clicked() {
-                    d = sala::Decor::default();
+                    d = room::Decor::default();
                     keep = true;
                 }
             });

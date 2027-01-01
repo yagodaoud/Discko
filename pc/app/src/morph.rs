@@ -1,5 +1,5 @@
-//! Movimento dos painéis: nascem do botão que os abriu, com mola, e voltam para ele ao fechar.
-//! Os números da mola e dos tempos são os mesmos da versão do Mac.
+//! Panel movement: they grow out of the button that opened them, with a spring, and go back to it on closing.
+//! The spring and timing numbers are the same as in the Mac version.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -7,7 +7,7 @@ use egui::{Context, Id, LayerId, Pos2, Rect, Ui, Vec2, emath::TSTransform};
 
 static STILL: AtomicBool = AtomicBool::new(false);
 
-/// Modo foto: tudo já aparece no lugar final.
+/// Photo mode: everything already appears in its final place.
 pub fn hold_still(on: bool) {
     STILL.store(on, Ordering::Relaxed);
 }
@@ -16,7 +16,7 @@ pub fn still() -> bool {
     STILL.load(Ordering::Relaxed)
 }
 
-/// Sai rápido e pousa devagar.
+/// Leaves fast and lands slowly.
 pub fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
@@ -25,7 +25,7 @@ fn dt(ctx: &Context) -> f32 {
     ctx.input(|i| i.stable_dt).clamp(0.001, 0.05)
 }
 
-/// Mola de verdade: passa um tiquinho do ponto e assenta.
+/// A real spring: overshoots a touch and settles.
 #[derive(Clone, Copy, Debug)]
 pub struct Spring {
     pub at: f32,
@@ -37,7 +37,7 @@ impl Spring {
         Self { at, speed: 0.0 }
     }
 
-    /// Anda até o alvo; devolve `true` enquanto ainda se mexe.
+    /// Moves towards the target; returns `true` while still moving.
     pub fn step(&mut self, dt: f32, target: f32) -> bool {
         const STIFF: f32 = 230.0;
         const DAMP: f32 = 25.0;
@@ -58,16 +58,16 @@ impl Spring {
 const FADE_IN: f32 = 0.16;
 const LEAVE: f32 = 0.26;
 
-/// Um painel que cresce de um botão e encolhe de volta.
+/// A panel that grows out of a button and shrinks back.
 #[derive(Clone, Copy, Debug)]
 pub struct Bloom {
     grow: Spring,
     alpha: f32,
-    /// Segundos desde que começou a abrir (o conteúdo aparece um pouco depois do fundo).
+    /// Seconds since it started opening (the content appears a little after the background).
     age: f32,
-    /// Fechando: há quanto tempo, e de onde partiu.
+    /// Closing: for how long, and where it started from.
     leaving: Option<(f32, f32, f32)>,
-    /// Quanto do espaço lateral o painel ocupa (0 a 1), para a barra se recentrar.
+    /// How much of the side space the panel takes (0 to 1), so the bar can recenter.
     pub side: f32,
 }
 
@@ -78,7 +78,7 @@ impl Default for Bloom {
 }
 
 impl Bloom {
-    /// Vai direto para aberto ou fechado, sem animação.
+    /// Goes straight to open or closed, with no animation.
     pub fn set(&mut self, open: bool) {
         *self = Self::default();
         if open {
@@ -90,7 +90,7 @@ impl Bloom {
         self.alpha > 0.0
     }
 
-    /// Ainda há o que desenhar ou espaço a devolver.
+    /// There is still something to draw or space to give back.
     pub fn busy(&self) -> bool {
         self.visible() || self.side > 0.0
     }
@@ -140,7 +140,7 @@ impl Bloom {
         moving
     }
 
-    /// Leva a camada já desenhada para o ponto do caminho entre o botão e o lugar final.
+    /// Takes the already drawn layer to its point on the way between the button and the final place.
     pub fn place(&self, ctx: &Context, layer: LayerId, rect: Rect, from: Option<Rect>) {
         ctx.transform_layer_shapes_after_rounding(layer, self.transform(ctx.viewport_rect(), rect, from));
     }
@@ -159,7 +159,7 @@ impl Bloom {
     }
 }
 
-/// Há quanto tempo uma lista está na tela (recomeça quando ela some e volta).
+/// How long a list has been on screen (restarts when it goes away and comes back).
 pub fn seen_for(ctx: &Context, id: Id) -> f32 {
     if still() {
         return 9.0;
@@ -175,7 +175,7 @@ pub fn seen_for(ctx: &Context, id: Id) -> f32 {
     })
 }
 
-/// Linha de lista entrando em cascata: sobe um pouco e aparece, uma depois da outra.
+/// List row coming in as a cascade: rises a little and appears, one after another.
 pub fn cascade<R>(ui: &mut Ui, since: f32, order: usize, add: impl FnOnce(&mut Ui) -> R) -> R {
     let t = ease_out((since - 0.06 - order.min(14) as f32 * 0.028) / 0.28);
     if t >= 1.0 {
@@ -202,8 +202,8 @@ mod tests {
         let mut n = 0;
         while b.advance(1.0 / 60.0, true) {
             n += 1;
-            assert!(n < 120, "não assentou em 2 s");
-            assert!(b.grow.at < 1.05, "passou demais do ponto");
+            assert!(n < 120, "did not settle within 2 s");
+            assert!(b.grow.at < 1.05, "overshot too much");
         }
         assert_eq!((b.grow.at, b.alpha, b.side, b.content_alpha()), (1.0, 1.0, 1.0, 1.0));
         let mut last = 1.0;

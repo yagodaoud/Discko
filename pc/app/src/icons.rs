@@ -1,4 +1,4 @@
-//! Ícones vetoriais desenhados com traços limpos em código (zero emoji).
+//! Vector icons drawn with clean strokes in code (zero emoji).
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -41,7 +41,7 @@ pub enum Icon {
 pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let c = rect.center();
     let s = rect.width().min(rect.height());
-    let u = s / 20.0; // unidade de grade 20x20
+    let u = s / 20.0; // 20x20 grid unit
     let sw = (1.65 * u).max(1.25);
     let stroke = Stroke::new(sw, color);
     let pt = |x: f32, y: f32| pos2(c.x + (x - 10.0) * u, c.y + (y - 10.0) * u);
@@ -71,37 +71,37 @@ pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             painter.rect_filled(bar, CornerRadius::same(1), color);
         }
         Icon::Shuffle => {
-            // Duas curvas que se cruzam com pontas de seta à direita
+            // Two crossing curves with arrowheads on the right
             let top_path = vec![pt(3.5, 6.2), pt(7.2, 6.2), pt(12.8, 13.8), pt(16.2, 13.8)];
             let bot_path = vec![pt(3.5, 13.8), pt(7.2, 13.8), pt(12.8, 6.2), pt(16.2, 6.2)];
             painter.add(Shape::line(top_path, stroke));
             painter.add(Shape::line(bot_path, stroke));
-            // Setas
+            // Arrows
             painter.line_segment([pt(14.2, 4.1), pt(16.5, 6.2)], stroke);
             painter.line_segment([pt(14.2, 8.3), pt(16.5, 6.2)], stroke);
             painter.line_segment([pt(14.2, 11.7), pt(16.5, 13.8)], stroke);
             painter.line_segment([pt(14.2, 15.9), pt(16.5, 13.8)], stroke);
         }
         Icon::Repeat | Icon::RepeatOne => {
-            // Laço superior e inferior com cantos arredondados
+            // Top and bottom loop with rounded corners
             let top = vec![pt(4.2, 9.2), pt(4.2, 6.6), pt(6.0, 5.5), pt(15.4, 5.5)];
             let bot = vec![pt(15.8, 10.8), pt(15.8, 13.4), pt(14.0, 14.5), pt(4.6, 14.5)];
             painter.add(Shape::line(top, stroke));
             painter.add(Shape::line(bot, stroke));
-            // Setas
+            // Arrows
             painter.line_segment([pt(13.4, 3.6), pt(15.8, 5.5)], stroke);
             painter.line_segment([pt(13.4, 7.4), pt(15.8, 5.5)], stroke);
             painter.line_segment([pt(6.6, 12.6), pt(4.2, 14.5)], stroke);
             painter.line_segment([pt(6.6, 16.4), pt(4.2, 14.5)], stroke);
             if matches!(icon, Icon::RepeatOne) {
-                // Pequeno "1" central
+                // Small "1" in the center
                 let s1 = Stroke::new((1.5 * u).max(1.2), color);
                 painter.line_segment([pt(10.2, 7.8), pt(10.2, 12.2)], s1);
                 painter.line_segment([pt(9.0, 8.8), pt(10.2, 7.8)], s1);
             }
         }
         Icon::Lyrics => {
-            // Balão limpo com duas linhas de texto
+            // Clean balloon with two lines of text
             let box_r = Rect::from_min_max(pt(3.4, 4.0), pt(16.6, 13.6));
             painter.rect_stroke(
                 box_r,
@@ -116,7 +116,7 @@ pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             painter.line_segment([pt(6.4, 10.4), pt(11.6, 10.4)], thin);
         }
         Icon::Palette => {
-            // Círculo com 3 pontos de cor internos (paleta minimalista)
+            // Circle with 3 inner color dots (minimalist palette)
             painter.circle_stroke(c, 6.4 * u, stroke);
             let r = (1.15 * u).max(1.1);
             painter.circle_filled(pt(7.6, 8.0), r, color);
@@ -136,7 +136,7 @@ pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             painter.line_segment([pt(6.8, 16.0), pt(13.2, 16.0)], stroke);
         }
         Icon::Fullscreen => {
-            // Quatro cantos apontando para fora
+            // Four corners pointing outwards
             let corners = [
                 (pt(4.2, 8.0), pt(4.2, 4.2), pt(8.0, 4.2)),
                 (pt(12.0, 4.2), pt(15.8, 4.2), pt(15.8, 8.0)),
@@ -159,13 +159,13 @@ pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             }
         }
         Icon::Wallpaper => {
-            // Tela com a barra de tarefas embaixo
+            // Screen with the taskbar at the bottom
             let screen = Rect::from_min_max(pt(3.2, 4.4), pt(16.8, 15.6));
             painter.rect_stroke(screen, CornerRadius::same((1.6 * u).round().max(1.0) as u8), stroke, StrokeKind::Middle);
             painter.rect_filled(Rect::from_min_max(pt(6.2, 11.6), pt(13.8, 13.6)), CornerRadius::same(1), color);
         }
         Icon::Pin => {
-            // Alfinete inclinado limpo
+            // Clean tilted pin
             painter.line_segment([pt(11.6, 4.2), pt(15.8, 8.4)], stroke);
             painter.line_segment([pt(12.5, 5.1), pt(8.4, 9.2)], stroke);
             painter.line_segment([pt(14.9, 7.5), pt(10.8, 11.6)], stroke);
@@ -177,7 +177,7 @@ pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             painter.line_segment([pt(12.3, 12.3), pt(16.2, 16.2)], stroke);
         }
         Icon::Queue => {
-            // Três linhas + pequena seta de reprodução
+            // Three lines + a small play arrow
             let tri = vec![pt(3.6, 5.0), pt(7.0, 7.0), pt(3.6, 9.0)];
             painter.add(Shape::convex_polygon(tri, color, Stroke::NONE));
             painter.line_segment([pt(9.0, 7.0), pt(16.4, 7.0)], stroke);
@@ -185,7 +185,7 @@ pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             painter.line_segment([pt(3.8, 15.0), pt(16.4, 15.0)], stroke);
         }
         Icon::Settings => {
-            // Engrenagem geométrica limpa
+            // Clean geometric gear
             painter.circle_stroke(c, 2.7 * u, stroke);
             painter.circle_stroke(c, 5.2 * u, Stroke::new((1.5 * u).max(1.1), color));
             for i in 0..8 {
@@ -198,7 +198,7 @@ pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
             }
         }
         Icon::VolumeHigh | Icon::VolumeLow | Icon::VolumeMute => {
-            // Alto-falante sólido/contornado
+            // Solid/outlined speaker
             let cone = vec![
                 pt(3.6, 8.0),
                 pt(6.6, 8.0),
@@ -329,7 +329,7 @@ fn draw_arc(
     painter.add(Shape::line(pts, stroke));
 }
 
-/// Desenha amostra circular de duas cores para um tema da sala.
+/// Draws a round two-color swatch for a room theme.
 pub fn draw_swatch(painter: &Painter, center: Pos2, radius: f32, colors: [u32; 2], active: bool) {
     let c0 = hex(colors[0]);
     let c1 = hex(colors[1]);
@@ -338,7 +338,7 @@ pub fn draw_swatch(painter: &Painter, center: Pos2, radius: f32, colors: [u32; 2
         painter.circle_stroke(center, radius + 3.5, Stroke::new(2.0, Color32::WHITE));
     }
 
-    // Metade superior esquerda (c0) e inferior direita (c1) com polígono suave
+    // Top left half (c0) and bottom right half (c1) with a smooth polygon
     let n = 28;
     let mut half_a = Vec::with_capacity(n + 1);
     let mut half_b = Vec::with_capacity(n + 1);

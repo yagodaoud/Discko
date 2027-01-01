@@ -1,0 +1,31 @@
+wait 2
+apps
+choose player.exe
+volume 20 37
+wait 1
+next
+wait 2
+seek 40
+wait 0.5
+state
+play
+wait 1
+state
+play
+shuffle on
+repeat all
+wait 3
+state
+front
+wait 4
+state
+volume 5
+next
+play
+wait 6
+state
+volume 100
+wait 1
+play
+wait 1
+quit

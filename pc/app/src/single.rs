@@ -1,4 +1,4 @@
-//! Garante uma instância única do Discko. A segunda abertura traz a primeira para frente e sai.
+//! Ensures a single instance of Discko. Opening it again brings the first one forward and quits.
 
 #[cfg(unix)]
 use std::path::PathBuf;
@@ -28,8 +28,8 @@ impl Drop for InstanceGuard {
     }
 }
 
-/// Tenta assumir como instância principal.
-/// Retorna `None` se outra instância já estiver aberta (e pede para ela aparecer).
+/// Tries to become the main instance.
+/// Returns `None` if another instance is already open (and asks it to show up).
 pub fn acquire(on_activate: impl Fn() + Send + Sync + 'static) -> Option<InstanceGuard> {
     #[cfg(windows)]
     {
@@ -73,16 +73,16 @@ fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// Se o app aberto é papel de parede, abrir de novo é um jeito de sair dele.
+/// If the open app is the wallpaper, opening it again is a way out of it.
 #[cfg(windows)]
 fn leave_wall() -> bool {
     use windows::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
     use windows::core::PCWSTR;
     unsafe {
-        let Ok(tray) = FindWindowW(crate::parede::TRAY, PCWSTR::null()) else { return false };
-        let _ = AllowSetForegroundWindow(ASFW_ANY); // para a janela poder vir para a frente
+        let Ok(tray) = FindWindowW(crate::wall::TRAY, PCWSTR::null()) else { return false };
+        let _ = AllowSetForegroundWindow(ASFW_ANY); // so the window may come forward
         let mut done = 0;
-        SendMessageTimeoutW(tray, crate::parede::COME_BACK, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut done));
+        SendMessageTimeoutW(tray, crate::wall::COME_BACK, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut done));
         done == 1
     }
 }
@@ -100,8 +100,8 @@ fn acquire_windows() -> Option<InstanceGuard> {
             return Some(InstanceGuard { handle });
         }
         let mut taken = GetLastError() == ERROR_ALREADY_EXISTS;
-        // aberto no lugar de uma cópia que está fechando: espera ela sair
-        for _ in 0..if std::env::var_os(crate::parede::HEIR).is_some() { 50 } else { 0 } {
+        // opened in place of a copy that is closing: wait for it to leave
+        for _ in 0..if std::env::var_os(crate::wall::HEIR).is_some() { 50 } else { 0 } {
             if !taken {
                 break;
             }

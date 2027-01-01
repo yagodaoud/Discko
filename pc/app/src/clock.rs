@@ -1,4 +1,4 @@
-//! Hora local sem dependências pesadas e camada do relógio de descanso.
+//! Local time without heavy dependencies, and the rest clock layer.
 
 use egui::{Align2, Color32, Rect, pos2};
 
@@ -9,7 +9,7 @@ pub struct LocalTime {
     pub hour: u8,
     pub minute: u8,
     pub second: u8,
-    /// 0 = domingo .. 6 = sábado
+    /// 0 = Sunday .. 6 = Saturday
     pub weekday: u8,
     pub day: u8,
     /// 1..=12
@@ -22,7 +22,7 @@ impl LocalTime {
     }
 
     pub fn hh_mm(&self) -> String {
-        if base::idioma::twelve_hours() {
+        if base::language::twelve_hours() {
             return format!("{}:{:02}", (self.hour + 11) % 12 + 1, self.minute);
         }
         self.hh_mm_24()
@@ -33,7 +33,7 @@ impl LocalTime {
     }
 
     pub fn date(&self) -> String {
-        if !base::idioma::english() {
+        if !base::language::english() {
             return self.date_pt_br();
         }
         const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -143,7 +143,7 @@ fn now_local() -> LocalTime {
     }
 }
 
-/// Desenha o relógio de descanso escurecendo a sala.
+/// Draws the rest clock, darkening the room.
 pub fn draw_rest_clock(
     ui: &egui::Ui,
     rect: Rect,

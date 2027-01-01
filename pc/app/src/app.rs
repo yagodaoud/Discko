@@ -168,6 +168,8 @@ pub struct DisckoApp {
     show_lyrics: bool,
     pinned: bool,
     start_fullscreen: bool,
+    keep_awake: bool,
+    awake: crate::acesa::Awake,
     rest_minutes: u32,
     fullscreen: bool,
     full: crate::cheia::Full,
@@ -247,6 +249,7 @@ impl DisckoApp {
         let show_lyrics = cfg.cloud.pref("letra").as_deref() == Some("1");
         let pinned = cfg.cloud.pref("barra_fixa").as_deref() == Some("1");
         let start_fullscreen = cfg.cloud.pref("abrir_tela_cheia").as_deref() == Some("1");
+        let keep_awake = cfg.cloud.pref("tela_acesa").as_deref() != Some("0");
         let rest_minutes = cfg
             .cloud
             .pref("descanso_min")
@@ -301,6 +304,8 @@ impl DisckoApp {
             show_lyrics,
             pinned,
             start_fullscreen,
+            keep_awake,
+            awake: Default::default(),
             rest_minutes,
             fullscreen: initial_full && wall_soon.is_none(),
             wall: Wall::default(),
@@ -1119,6 +1124,9 @@ impl eframe::App for DisckoApp {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         self.tend_wall(ctx);
+        // roda mesmo sem desenhar: minimizada ou coberta, a tela pode apagar
+        let hidden = ctx.input(|i| i.viewport().minimized == Some(true) || i.viewport().occluded == Some(true));
+        self.awake.want(self.keep_awake && self.fullscreen && !hidden && self.photo.is_none() && self.current_playback().playing);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -1564,6 +1572,7 @@ impl eframe::App for DisckoApp {
                 rest_minutes: self.rest_minutes,
                 pinned: self.pinned,
                 start_fullscreen: self.start_fullscreen,
+                keep_awake: self.keep_awake,
                 wall_ambient: self.wall_ambient(),
                 monitors: &monitors,
                 login: &login,
@@ -1605,6 +1614,10 @@ impl eframe::App for DisckoApp {
                     self.start_fullscreen = on;
                     self.cloud
                         .set_pref("abrir_tela_cheia", if on { "1" } else { "0" });
+                }
+                SettingsAction::SetAwake(on) => {
+                    self.keep_awake = on;
+                    self.cloud.set_pref("tela_acesa", if on { "1" } else { "0" });
                 }
                 SettingsAction::EnterWall => self.enter_wall(&ctx),
                 SettingsAction::SetWallAmbient(on) => self.cloud.set_pref("parede_tocando", if on { "1" } else { "0" }),

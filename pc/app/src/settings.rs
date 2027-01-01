@@ -30,6 +30,7 @@ pub enum SettingsAction {
     SetRestMinutes(u32),
     SetPinned(bool),
     SetStartFullscreen(bool),
+    SetAwake(bool),
     EnterWall,
     SetWallAmbient(bool),
     SelectMonitor(usize),
@@ -67,6 +68,7 @@ pub struct SettingsView<'a> {
     pub rest_minutes: u32,
     pub pinned: bool,
     pub start_fullscreen: bool,
+    pub keep_awake: bool,
     pub wall_ambient: bool,
     pub monitors: &'a [MonitorEntry],
     pub login: &'a Login,
@@ -277,6 +279,11 @@ pub fn show(
                             let mut full = view.start_fullscreen;
                             if toggle_row(ui, "Abrir em tela cheia", None, &mut full) {
                                 actions.push(SettingsAction::SetStartFullscreen(full));
+                            }
+                            hairline(ui);
+                            let mut awake = view.keep_awake;
+                            if toggle_row(ui, "Manter a tela acesa", Some("Em tela cheia, tocando e na tomada"), &mut awake) {
+                                actions.push(SettingsAction::SetAwake(awake));
                             }
                             hairline(ui);
                             if crate::parede::AVAILABLE {

@@ -78,7 +78,7 @@ dependencies = [
 
 [[package]]
 name = "app"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "base",
  "eframe",
@@ -91,6 +91,7 @@ dependencies = [
  "windows",
  "winit",
  "winresource",
+ "zbus 6.11.0",
 ]
 
 [[package]]
@@ -257,7 +258,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "base"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "image",
 ]
@@ -2072,7 +2073,7 @@ dependencies = [
 
 [[package]]
 name = "nuvem"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "base",
  "getrandom 0.3.4",
@@ -2927,7 +2928,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "sala"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "base",
  "chrono",
@@ -3255,7 +3256,7 @@ dependencies = [
 
 [[package]]
 name = "som"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "base",
  "image",

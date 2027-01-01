@@ -110,6 +110,7 @@ final class Panel: NSView {
 
         open("Descanso"); let last = CGFloat(Self.waits.count - 1)
         func wait(_ f: CGFloat) -> Int { Self.waits[Int((f * last).rounded())] }
+        flip("Manter a tela acesa", "Em tela cheia, tocando e na tomada", !p.bool(forKey: "deixaApagar")) { p.set(!$0, forKey: "deixaApagar"); app.configure() }
         slide("Relógio com a música parada", CGFloat(Self.waits.firstIndex(of: app.restMinutes) ?? 4) / last, { let n = wait($0); return n == 0 ? tr("Nunca") : n == 60 ? tr("1 hora") : "\(n) min" }) { p.set(wait($0), forKey: "descanso"); app.configure() }
         slide("Escurecer a sala", CGFloat(taste.dark - 40) / 60, { "\(percent(40, $0))%" }) { p.set(percent(40, $0), forKey: "escuro"); app.configure(); app.view.peekRest() }; shut()
 

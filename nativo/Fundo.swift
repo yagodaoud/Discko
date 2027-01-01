@@ -41,7 +41,7 @@ final class Backdrop {
         let to: Calm = hidden ? .still : ProcessInfo.processInfo.isLowPowerModeEnabled ? .low : unplugged ? .battery : .full
         if to != calm { calm = to; changed(to) }
     }
-    private static func onBattery() -> Bool {
+    static func onBattery() -> Bool {
         guard let i = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let t = IOPSGetProvidingPowerSourceType(i)?.takeUnretainedValue() else { return false }
         return t as String == kIOPMBatteryPowerKey
     }

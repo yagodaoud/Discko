@@ -29,7 +29,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
     let recents = Recents(), playlists = Playlists(), account = Account()
     private var lineOf = "", lineAt: DispatchWorkItem?
     private var line: [Info] = [] { didSet { view.setLine(line) } }
-    let jump = Jump(), updater = Updater(), desk = Backdrop()
+    let jump = Jump(), updater = Updater(), desk = Backdrop(), awake = Awake()
 
     var mode: String { prefs.string(forKey: "mode") ?? "janela" }
     /// Minutos com a música parada até o relógio aparecer; 0 é nunca.
@@ -64,7 +64,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         watchDesk(); place(alpha: ambient ? 0 : 1); if ambient { window?.orderOut(nil) } // só entra em cena quando a música tocar
         player.onChange = { [weak self] s in 
             guard let self else { return }
-            self.last = s; self.heed()
+            self.last = s; self.heed(); self.awake.look()
             self.view.update(self.jump.look(s))
             if self.jump.active { return } // as do meio não entram na sala nem nos recentes
             let now = "\(s["key"] ?? "")\(s["shuffle"] ?? "")"; if now != self.lineOf { self.lineOf = now; self.readLine(after: 1.5) }
@@ -73,7 +73,11 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
             self.recents.changed { self.view.setShelf(self.recents.list) }
         }
         jump.next = { [weak self] in self?.player.send(.next) }
-        player.start()
+        awake.wanted = { [weak self] in
+            guard let self, mode == "cheia", !prefs.bool(forKey: "deixaApagar"), let w = window else { return false }
+            return last["playing"] as? Bool == true && w.isVisible && w.occlusionState.contains(.visible)
+        }
+        awake.start(); player.start()
         Studio.use = { [weak self] in self?.prefs.set($0, forKey: "scene"); self?.configure(); self?.view.panel?.fill() }
         updater.changed = { [weak self] in self?.showUpdate() }; updater.leaving = { [weak self] in self?.account.handOver() }; updater.watch()
         if !prefs.bool(forKey: "escolheu") { view.openIntro(self, .hello); introMoved() }
@@ -106,6 +110,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
 
     func windowDidChangeOcclusionState(_ n: Notification) {
         guard let w = n.object as? NSWindow, w === window else { return }
+        awake.look()
         if mode == "fundo" { return desk.look() }
         player.relaxed = !w.occlusionState.contains(.visible) && !prefs.bool(forKey: "crackle")
     }
@@ -115,7 +120,7 @@ final class App: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSMenuDe
         let s = scene == "auto" ? Theme.now(hour) : scene
         let here = targetScreen().uuid
         strip.follow(window, on: mode == "cheia" && window?.isVisible == true && view.intro == nil && !prefs.bool(forKey: "barraDoMac"))
-        view.wall(mode == "fundo" ? shade(targetScreen()) : nil); desk.follow(window, on: mode == "fundo" && window?.isVisible == true)
+        view.wall(mode == "fundo" ? shade(targetScreen()) : nil); desk.follow(window, on: mode == "fundo" && window?.isVisible == true); awake.look()
         view.taste = Taste(prefs); view.wantsWords = prefs.bool(forKey: "letra")
         view.configure(scene: s, choice: scene, crackle: prefs.bool(forKey: "crackle"), full: mode != "janela", rest: mode == "fundo" ? 0 : Double(restMinutes) * 60,
                        displays: NSScreen.screens.map { Display(id: $0.uuid, name: $0.localizedName, frame: $0.frame, current: $0.uuid == here) })

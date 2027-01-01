@@ -66,6 +66,16 @@ cd Discko
 
 **Windows and Linux** (Rust, in `pc/`) need [Rust](https://rustup.rs): `cd pc`, then `cargo run --release -p app`.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+This applies to the Windows files. We are applying for the certificate, so current releases are not signed yet.
+
+- **Committer, reviewer and approver:** [Yago Andrade](https://github.com/yagodaoud)
+- **Builds:** every file is [built on GitHub](.github/workflows/packages.yml) from this source, and every signed release is approved by hand.
+- **Privacy:** read the [privacy policy](PRIVACY.md).
+
 ## Support
 
 Discko is free. If you like it, you can buy me a coffee:

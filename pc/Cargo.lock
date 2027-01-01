@@ -78,7 +78,7 @@ dependencies = [
 
 [[package]]
 name = "app"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "base",
  "cloud",
@@ -258,7 +258,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "base"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "image",
 ]
@@ -513,7 +513,7 @@ dependencies = [
 
 [[package]]
 name = "cloud"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "base",
  "getrandom 0.3.4",
@@ -2801,7 +2801,7 @@ dependencies = [
 
 [[package]]
 name = "room"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "base",
  "chrono",
@@ -3256,7 +3256,7 @@ dependencies = [
 
 [[package]]
 name = "sound"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "base",
  "image",

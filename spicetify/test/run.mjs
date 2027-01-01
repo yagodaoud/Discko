@@ -7,12 +7,14 @@ import { tmpdir } from "node:os";
 import { join, normalize } from "node:path";
 const root = new URL("../..", import.meta.url).pathname, out = process.argv[2] || join(tmpdir(), "discko-spicetify"); mkdirSync(out, { recursive: true });
 const chrome = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const page = `<!doctype html><meta charset=utf8><body style="margin:0;background:#121212"><div data-testid=now-playing-bar style="position:fixed;left:0;right:0;bottom:0;height:72px;background:#000"></div><script>
+const page = `<!doctype html><meta charset=utf8><body style="margin:0;background:#121212"><div class=Root__top-container><div class=side-panel></div><div class=Root__now-playing-bar data-testid=now-playing-bar style="position:fixed;left:0;right:0;bottom:0;height:72px;background:#000"></div></div><script>
 window.disckoPhotos="/nativo/img/";
 const on={},store={};const names=[["Golden Hour Drive","The Lanterns","Late Light"],["Paper Boats","Ana Sol, Miro","Riverside"],["Slow Orbit","Night Kiosk","Orbiting"],["Um título bem comprido para ver onde a linha quebra","Banda","Outro disco"],["Blue Room","Vera","Blue Room"],["Last Tram","Otto","Tramlines"]];
 let n=0,playing=true,base=60000,since=performance.now();const pos=()=>playing?base+performance.now()-since:base;const set=(v)=>{base=v;since=performance.now()};
 const song=(i)=>({uri:"spotify:track:"+i,metadata:{title:names[i%6][0],artist_name:names[i%6][1],album_title:names[i%6][2],album_uri:"spotify:album:"+i%6,artist_uri:"spotify:artist:"+i%6,image_xlarge_url:"spotify:image:"+i%6}});
 const fire=(t)=>(on[t]||[]).slice().forEach(f=>f({type:t}));window.count=()=>Object.values(on).flat().length;
+window.fakeVideo=(muted)=>{const v=document.createElement("video");v.muted=muted;let p=false;Object.defineProperty(v,"paused",{get:()=>p});v.pause=()=>{p=true};v.play=()=>{p=false;v.dispatchEvent(new Event("play"));return Promise.resolve()};document.querySelector(".side-panel").append(v);return v};
+window.vMuted=fakeVideo(true);window.vLoud=fakeVideo(false);
 window.Spicetify={Locale:{getLocale:()=>new URLSearchParams(location.search).get("lang")||"en"},showNotification:(m)=>console.error("notice: "+m),LocalStorage:{get:k=>store[k]??null,set:(k,v)=>store[k]=v},Platform:{History:{push:p=>window.went=p}},URI:{from:u=>({toURLPath:()=>"/"+u.split(":").slice(1).join("/")})},
 Playbar:{Button:class{constructor(l,i,f){window.toggle=f;this.element=document.createElement("button")}set active(v){}}},
 Player:{data:{item:song(0)},addEventListener:(t,f)=>(on[t]||=[]).push(f),removeEventListener:(t,f)=>on[t]=on[t].filter(x=>x!==f),getDuration:()=>200000,getProgress:pos,isPlaying:()=>playing,togglePlay(){base=pos();since=performance.now();playing=!playing;fire("onplaypause")},next(){n++;set(0);this.data={item:song(n)};fire("songchange")},back(){},seek:set,playUri:u=>window.played=u}};
@@ -41,15 +43,35 @@ const cost = async (name, ms = 10000) => { const [a, m, t] = [cpu(), await metri
 let bad = 0; const check = (what, ok) => { if (!ok) bad++; console.log(ok ? "ok  " : "FAIL", what); };
 try {
   await size(1440, 900); await go(); check("nothing exists before it is opened", await js("!document.querySelector('#discko')")); await cost("closed");
-  await js("toggle()"); await nap(5000); await shot("1-auto"); for (let i = 1; i < 5; i++) { await js("Spicetify.Player.next()"); await nap(1500); } await nap(3500); await shot("2-shelf");
+  await js("toggle()"); await nap(5000); await shot("1-auto");
+  check("pauses hidden muted video, leaves unmuted playing", await js("vMuted.paused && !vLoud.paused"));
+  await js("window.vNew = fakeVideo(true); vNew.play()"); await nap(200);
+  check("pauses muted video mounted while open", await js("vNew.paused"));
+  for (let i = 1; i < 5; i++) { await js("Spicetify.Player.next()"); await nap(1500); } await nap(3500); await shot("2-shelf");
   const turned = () => js("document.querySelector('#discko .disc').getAnimations()[0].currentTime"), t0 = await turned(); await nap(500); check("the record turns", (await turned()) - t0 > 300);
+  check("covers, disc, spindle and lamp are images (only arm canvas)", (await js("document.querySelectorAll('#discko canvas').length")) === 1 && (await js("!!document.querySelector('#discko .disc img')")));
   check("covers on the shelf", (await js("document.querySelectorAll('#discko .slot').length")) === 4); check("lyrics on the wall", (await js("document.querySelectorAll('#discko .wall p').length")) >= 2);
-  for (const [i, r] of ["manha", "dourada", "noite", "chuva", "neve", "cidade"].entries()) { await pick(i + 1); await nap(2800); await js("Spicetify.Player.seek(" + (20000 + i * 30000) + ")"); await nap(3200); await shot("sala-" + r); await cost(r + ", playing"); }
+  for (const [i, r] of ["manha", "dourada", "noite", "chuva", "neve", "cidade"].entries()) { await pick(i + 1); await nap(2800); await js("Spicetify.Player.seek(" + (20000 + i * 30000) + ")"); await nap(3200); await shot("sala-" + r); if (r === "neve") check("snow uses cutout instead of CSS mask", await js("getComputedStyle(document.querySelector('#discko .sky')).webkitMaskImage==='none'")); await cost(r + ", playing"); }
+  // Check arm redraw throttling during steady playback (~2.5s should redraw <= 2 times, not ~7)
+  await js("(()=>{const g=document.querySelector('#discko canvas').getContext('2d'),orig=g.clearRect.bind(g);window._armDraws=0;g.clearRect=(...a)=>{window._armDraws++;return orig(...a)}})()"); await nap(2600);
+  check("tonearm does not redraw excessively during playback", (await js("window._armDraws")) <= 2);
+  // Check sing() does not touch DOM when lyrics are off or document is hidden
+  await pick(7); await nap(800);
+  await js("(()=>{window._wallMuts=0;window._mo=new MutationObserver(m=>window._wallMuts+=m.length);window._mo.observe(document.querySelector('#discko .wall'),{childList:true,subtree:true,attributes:true})})()");
+  await nap(4500);
+  check("lyrics off leaves wall untouched", await js("document.querySelector('#discko .wall').hidden && window._wallMuts===0"));
+  await js("window._mo.disconnect()"); await pick(7); await nap(1200);
+  await js("(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});window._wallMuts=0;window._mo=new MutationObserver(m=>window._wallMuts+=m.length);window._mo.observe(document.querySelector('#discko .wall'),{childList:true,subtree:true,attributes:true});Spicetify.Player.seek(90000);Spicetify.Player.togglePlay();Spicetify.Player.togglePlay()})()");
+  await nap(4500);
+  check("hidden document leaves wall untouched", await js("window._wallMuts===0"));
+  await js("window._mo.disconnect();delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))"); await nap(800);
   await js("Spicetify.Player.togglePlay()"); await nap(5000); await shot("3-paused"); check("stands still when paused", await js("document.getAnimations().every(a=>a.playState!=='running')")); await cost("paused"); await js("Spicetify.Player.togglePlay()");
   await js("document.querySelector('#discko .slot').click()"); check("the shelf plays an album", /^spotify:album:/.test(await js("window.played")));
   await js("document.querySelectorAll('#discko .wall p')[1].click()"); await nap(1200); check("a line of the lyrics seeks", await js("document.querySelectorAll('#discko .wall p').length>1"));
   await size(900, 1300); await nap(5000); await shot("4-tall"); await size(2560, 1440, 1); await nap(4500); await shot("5-big"); await cost("2560x1440, playing"); await size(1440, 900);
+  await js("vNew.remove()");
   await js("document.querySelector('#discko .card button').click()"); check("the title opens its page and closes the room", (await js("window.went")) === "/track/4" && (await js("!document.querySelector('#discko')")));
+  check("resumes connected muted video on close, skips detached", await js("!vMuted.paused && vNew.paused && !vLoud.paused"));
   await send("HeapProfiler.collectGarbage"); const a = await metric(), l = await js("count()"); for (let i = 0; i < 40; i++) { await js("toggle()"); await nap(i % 4 ? 60 : 900); await js("toggle()"); } await nap(1500); await send("HeapProfiler.collectGarbage"); await nap(300); await send("HeapProfiler.collectGarbage"); const b = await metric();
   console.log("opened and closed 40 times: heap", (a.JSHeapUsedSize / 1048576).toFixed(2), "->", (b.JSHeapUsedSize / 1048576).toFixed(2), "MB, nodes", a.Nodes, "->", b.Nodes, ", listeners", a.JSEventListeners, "->", b.JSEventListeners); check("leaves nothing behind", b.Nodes <= a.Nodes + 40 && (await js("count()")) === l && b.JSHeapUsedSize < a.JSHeapUsedSize + 1.5e6); await cost("closed again");
   await go("?lang=pt-BR"); await js("toggle()"); await nap(1500); await js("document.querySelector('#discko .bar button:nth-child(4)').click()"); await nap(2500); await shot("6-menu-pt");

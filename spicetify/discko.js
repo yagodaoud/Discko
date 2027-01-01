@@ -2,9 +2,10 @@
 // AUTHOR: yagodaoud
 // DESCRIPTION: A cozy turntable room inside Spotify. https://github.com/yagodaoud/Discko
 //
-// How it stays light: nothing exists until the room is opened, and closing it removes everything. The record, the
-// weather and the lamp are compositor animations (no JavaScript per frame). The tonearm is a small canvas, redrawn
-// only when it moved enough to be seen. Spotify's own page is hidden while the room covers it, so it stops painting. The numbers come from pc/sala in the same repository.
+// How it stays light: nothing exists until the room is opened, and closing it removes everything. Static covers, the
+// disc, the spindle, the lamp glow and the snow window frame are baked into images (not live GPU canvas layers or CSS
+// masks). Animations step on an exact integer divisor of the display refresh rate and stay aligned. The tonearm canvas
+// redraws only when it moves visibly, lyrics stop updating when off or hidden, and hidden Spotify videos are paused.
 (async function discko() {
   "use strict";
   while (!(window.Spicetify?.Player?.addEventListener && Spicetify.Platform && Spicetify.LocalStorage && (Spicetify.Playbar?.Button || Spicetify.Topbar?.Button) && document.body)) await new Promise((r) => setTimeout(r, 300));
@@ -45,9 +46,19 @@
 
   const H = 0.05, L = 1.25, REST = 1.15, START = 0.95, END = 0.45, TURN = 2400, TAU = Math.PI * 2;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const image = (src) => new Promise((ok, no) => { const i = new Image(); i.decoding = "async"; i.onload = () => i.decode().then(() => ok(i), () => ok(i)); i.onerror = no; i.src = src; });
+  const loadImg = (src, cors) => new Promise((ok, no) => { const i = new Image(); if (cors) i.crossOrigin = "anonymous"; i.decoding = "async"; i.onload = () => i.decode().then(() => ok(i), () => ok(i)); i.onerror = no; i.src = src; });
+  const image = (src) => (/^https?:/i.test(src) ? loadImg(src, true).catch(() => loadImg(src, false)) : loadImg(src, false));
   const el = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; parent?.append(e); return e; };
   const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+  async function bitmap(s, c) {
+    try {
+      const blob = await new Promise((ok) => c.toBlob(ok)); if (!blob || S !== s) { c.width = c.height = 0; return c; }
+      const url = URL.createObjectURL(blob), im = el("img"); im.alt = ""; im.decoding = "async"; im.src = url; await im.decode().catch(() => {});
+      if (S !== s) { URL.revokeObjectURL(url); c.width = c.height = 0; return c; }
+      im.style.cssText = c.style.cssText; im.dataset.blob = url; s.urls.add(url); c.width = c.height = 0; return im;
+    } catch { return c; }
+  }
+  const free = (s, nodes) => nodes.forEach((e) => { if (e.tagName === "CANVAS") e.width = e.height = 0; if (e.dataset?.blob) { URL.revokeObjectURL(e.dataset.blob); s.urls.delete(e.dataset.blob); } e.remove(); });
   const hull = (q) => { const x = q.filter((_, i) => !(i & 1)), y = q.filter((_, i) => i & 1); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; };
   const trace = (g, q) => { g.beginPath(); for (let i = 0; i < q.length; i += 2) g.lineTo(q[i], q[i + 1]); g.closePath(); };
 
@@ -113,11 +124,12 @@
     const fill = (q, color) => { g.fillStyle = color; trace(g, q.flat()); g.fill(); };
     const path = Array.from({ length: 25 }, (_, i) => { const u = i / 24 * 1.04, q = Math.max(0, (u - 0.72) / 0.32); return [u, 0.085 * Math.min(1, u / 0.72) - 0.03 * q * q]; });
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, metal.width, metal.height);
-    // shadow on the record: drawn solid, then blurred once
-    const b = soft.getContext("2d"); b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, soft.width, soft.height); reset(b);
+    // shadow on the record: drawn at half resolution, then blurred once
+    const b = soft.getContext("2d"), sx = soft.width / metal.width, sy = soft.height / metal.height;
+    b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, soft.width, soft.height); b.setTransform(k * sx, 0, 0, k * sy, -box[0] * k * sx, -box[1] * k * sy);
     const drop = (u, o) => { const p = P(u, o, 0); return [p[0] + 11 + 13 * raised, p[1] + 5 + 9 * raised + lift * v.e * u / L]; };
     line(b, path.map((p) => drop(...p)), t * 0.95, css(mix([0, 0, 0], dark, much))); line(b, [drop(1.06, 0.045), drop(L, 0)], t * 2, css(mix([0, 0, 0], dark, much)));
-    g.globalAlpha = 0.6; g.filter = `blur(${(7 + 12 * raised) * k / 2}px)`; g.drawImage(soft, 0, 0); g.filter = "none"; g.globalAlpha = 1; reset(g);
+    g.globalAlpha = 0.6; g.filter = `blur(${(7 + 12 * raised) * k / 2}px)`; g.drawImage(soft, 0, 0, metal.width, metal.height); g.filter = "none"; g.globalAlpha = 1; reset(g);
     // turned pieces: the flange on the post, and the neck the arm grows from
     for (const prof of [[[-0.012, 0.043], [0.022, 0.043], [0.03, 0.038]], [[0.03, 0.027], [0.05, 0.027], [0.14, 0.0175]]]) {
       const N = 40, ring = (q) => Array.from({ length: N }, (_, i) => { const a = i / N * TAU; return P(q[0], q[0] * 0.118 + q[1] * Math.cos(a), H + q[1] * Math.sin(a)); });
@@ -204,6 +216,13 @@
     return c;
   }
 
+  /** A small radial glow scaled up: same smooth gradient for a fraction of the texture memory. */
+  function glow() {
+    const c = canvas(256, 256), g = c.getContext("2d"), d = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    d.addColorStop(0, "rgba(255,161,69,.17)"); d.addColorStop(0.45, "rgba(255,161,69,.06)"); d.addColorStop(1, "rgba(255,161,69,0)");
+    g.fillStyle = d; g.fillRect(0, 0, 256, 256); return c;
+  }
+
   // ---------- the room ----------
   const STYLE = `
 #discko{outline:0;position:fixed;inset:0 0 var(--discko-bar,0px) 0;z-index:9000;overflow:hidden;background:#0b0f10;color:#fff6ea;font-family:var(--encore-body-font-stack,system-ui,sans-serif);user-select:none;contain:strict;-webkit-app-region:no-drag}
@@ -214,10 +233,11 @@
 #discko .stage>*,#discko .stage>div>*,#discko .stage canvas{position:absolute;pointer-events:none}
 #discko .photo{left:0;top:0;width:100%;height:100%;max-width:none}
 #discko .disc{will-change:transform}
-#discko .disc canvas{position:absolute;inset:0;width:100%;height:100%}
-#discko .lamp{width:1500px;height:1500px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,161,69,.17),rgba(255,161,69,.06) 45%,transparent)}
+#discko .disc canvas,#discko .disc img{position:absolute;inset:0;width:100%;height:100%}
+#discko .lamp{will-change:opacity}
 #discko .sky{inset:0;overflow:hidden}
 #discko .wall{overflow:visible}
+#discko .wall[hidden]{display:none}
 #discko .wall p{position:absolute;left:0;top:0;width:100%;margin:0;font-weight:700;line-height:1.17;letter-spacing:-.012em;transform-origin:.5em 0;transition:transform .55s cubic-bezier(.25,.8,.3,1),opacity .55s cubic-bezier(.25,.8,.3,1);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding:.12em .5em .16em;margin-left:-.5em;pointer-events:auto;cursor:pointer}
 #discko .wall p:hover{opacity:.85!important}
 #discko .card{display:flex;flex-direction:column;justify-content:flex-end;gap:6px;text-align:left}
@@ -226,8 +246,8 @@
 #discko .slot{all:unset;position:absolute;pointer-events:auto!important;cursor:pointer;display:grid!important;place-items:center;border:2px solid transparent;opacity:0;transition:opacity .22s}
 #discko .slot:hover,#discko .slot:focus-visible{opacity:1;border-color:rgba(255,226,186,.85);background:rgba(255,220,174,.16)}
 #discko .slot span{max-width:92%;padding:7px 13px;border-radius:10px;background:rgba(24,19,17,.88);border:1px solid rgba(255,255,255,.26);color:#fff;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#discko .bar{position:absolute;right:16px;bottom:16px;display:flex;gap:4px;padding:5px;border-radius:12px;background:rgba(24,19,17,.82);opacity:0;transition:opacity .25s}
-#discko.awake .bar,#discko .bar:focus-within{opacity:1}
+#discko .bar{position:absolute;right:16px;bottom:16px;display:flex;gap:4px;padding:5px;border-radius:12px;background:rgba(24,19,17,.82);opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
+#discko.awake .bar,#discko .bar:focus-within{opacity:1;visibility:visible;transition:opacity .25s}
 #discko:not(.awake):fullscreen{cursor:none}
 #discko .bar button{all:unset;width:34px;height:34px;border-radius:8px;display:grid;place-items:center;cursor:pointer}
 #discko .bar button:hover,#discko .bar button:focus-visible,#discko .bar button[aria-expanded=true]{background:rgba(255,255,255,.14)}
@@ -248,7 +268,7 @@
   function open() {
     if (S) return;
     const root = el("div"); root.id = "discko"; root.tabIndex = -1; root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Discko"); el("style", "", root).textContent = STYLE;
-    const s = S = { root, stage: el("div", "stage", root), bar: el("div", "bar", root), menu: el("div", "menu", root), stop: new AbortController(), spin: 0, height: 0, angle: 0, moves: [], loops: [], verses: [], line: null, fast: false, pics: new Map() };
+    const s = S = { root, stage: el("div", "stage", root), bar: el("div", "bar", root), menu: el("div", "menu", root), stop: new AbortController(), spin: 0, height: 0, angle: 0, moves: [], loops: [], loopDefs: [], verses: [], line: null, cad: cadence(60), pics: new Map(), urls: new Set(), videos: new Set() };
     const on = (t, e, f, o) => t.addEventListener(e, f, { signal: s.stop.signal, ...o });
     // Spotify's own player bar stays in reach
     const native = document.querySelector(".Root__now-playing-bar, [data-testid=now-playing-bar]"); const fitBar = () => { const r = native?.getBoundingClientRect(), h = r && r.height > 20 && r.bottom > innerHeight - 40 ? innerHeight - r.top : 0; root.style.setProperty("--discko-bar", h + "px"); root.classList.toggle("alone", !h); };
@@ -262,23 +282,50 @@
     on(s.stage, "click", () => menu(false));
     on(document, "keydown", (e) => { if (e.key !== "Escape" || document.querySelector("[data-tippy-root],.GenericModal")) return; if (!s.menu.hidden) menu(false); else if (!document.fullscreenElement) close(); });
     on(document, "visibilitychange", () => { if (!document.hidden && s.ready) follow(true); });
+    // Pause muted decorative videos hidden behind the room; never touch unmuted videos.
+    on(document, "play", (e) => { const v = e.target; if (v instanceof HTMLVideoElement && v.muted && v.closest(".Root__top-container>:not(.Root__now-playing-bar)")) hush(s, v); }, { capture: true });
+    hush(s);
     document.body.append(root); root.focus({ preventScroll: true });
     s.sizes = new ResizeObserver(() => { fit(); clearTimeout(s.late); s.late = setTimeout(() => S === s && build(), s.ready ? 180 : 0); }); s.sizes.observe(root);
     player.addEventListener("songchange", changed); player.addEventListener("onplaypause", flipped);
     pace(s); knob?.(true);
   }
+  function hush(s, one) {
+    if (!s) return;
+    for (const v of one ? [one] : document.querySelectorAll(".Root__top-container>:not(.Root__now-playing-bar) video")) {
+      if (v.muted && !v.paused && !s.root.contains(v)) { v.pause(); s.videos.add(v); }
+    }
+  }
   function close() {
-    const s = S; if (!s) return; S = null; s.stop.abort(); s.sizes.disconnect(); s.nap(); clearTimeout(s.late); clearTimeout(s.timer); cancelAnimationFrame(s.frame); cancelAnimationFrame(s.ramp); for (const a of [...s.loops, s.turn]) a?.cancel(); // a running animation would keep its element alive
+    const s = S; if (!s) return; S = null; s.stop.abort(); s.sizes.disconnect(); s.nap(); clearTimeout(s.late); clearTimeout(s.timer); clearTimeout(s.hushTimer); cancelAnimationFrame(s.frame); cancelAnimationFrame(s.ramp); for (const a of [...s.loops, s.turn]) a?.cancel(); // a running animation would keep its element alive
     player.removeEventListener("songchange", changed); player.removeEventListener("onplaypause", flipped);
     if (document.fullscreenElement === s.root) document.exitFullscreen().catch(() => {});
     for (const c of s.root.querySelectorAll("canvas")) c.width = c.height = 0; // gives the memory back now, not at the next collection
+    for (const u of s.urls) URL.revokeObjectURL(u); s.urls.clear();
+    for (const v of s.videos) if (v.isConnected && v.muted && v.paused) v.play().catch(() => {});
+    s.videos.clear();
     s.root.remove(); knob?.(false);
   }
   const full = () => (document.fullscreenElement ? document.exitFullscreen() : S?.root.requestFullscreen())?.catch(() => {});
 
-  /** On 120 Hz and faster screens the record moves on every second frame: still 60 a second, for half the work. */
+  /** Integer refresh divisor keeping the record in [48, 75] positions/s with uniform frame spacing. */
+  function cadence(hz) {
+    if (!hz || hz <= 75) return { hz: 60, rate: 60, steps: 0, turn: TURN };
+    const std = [90, 100, 120, 144, 165, 180, 240].find((r) => Math.abs(hz - r) / r < 0.045) || Math.round(hz);
+    let k = Math.max(1, Math.floor(std / 48)); if (std / k > 75) k = Math.ceil(std / 75);
+    const rate = std / k, steps = Math.round((TURN / 1000) * rate);
+    return { hz: std, rate, steps, turn: (steps / rate) * 1000 };
+  }
   function pace(s) {
-    let n = 0, first; const tick = (t) => { if (S !== s) return; first ??= t; if (++n < 24) return requestAnimationFrame(tick); s.fast = 23000 / (t - first) > 105; if (s.fast && s.turn) spinner(s); }; requestAnimationFrame(tick);
+    const dts = []; let prev;
+    const tick = (t) => {
+      if (S !== s) return;
+      if (prev !== undefined) dts.push(t - prev);
+      prev = t; if (dts.length < 24) return requestAnimationFrame(tick);
+      dts.sort((a, b) => a - b); const dt = dts[dts.length >> 1];
+      if (dt > 0) { const c = cadence(1000 / dt); if (c.steps !== s.cad.steps || c.rate !== s.cad.rate) { s.cad = c; if (s.turn) spinner(s); retime(s); } }
+    };
+    requestAnimationFrame(tick);
   }
 
   function menu(show) {
@@ -299,56 +346,93 @@
     const cam = h > w ? TALL : WIDE, photo = photoNow(), k = Math.min(1, Math.max(w / cam.w, h / cam.h) * devicePixelRatio), key = [cam.name, photo, k.toFixed(3)].join(); if (key === s.key) return; const turn = (s.job = (s.job || 0) + 1);
     let img, mask; try { [img, mask] = await Promise.all([s.photo === photo && s.cam === cam ? s.img : image(`${PHOTOS}${cam.name}-${photo}.webp`), photo === "neve" ? glass(cam) : null]); } catch { if (S === s && turn === s.job && !s.ready) { Spicetify.showNotification?.(pt ? "O Discko não conseguiu carregar a sala." : "Discko couldn't load the room.", true); close(); } return; }
     if (S !== s || turn !== s.job) return;
+    const look = ROOMS[photo];
+    const [pinImg, lampImg, frameImg] = await Promise.all([
+      bitmap(s, spindle({ cam, k, img })),
+      !look.day ? bitmap(s, glow()) : null,
+      mask ? bitmap(s, frameCut(cam, img, mask, k)) : null,
+    ]);
+    if (S !== s || turn !== s.job) { free(s, [pinImg, lampImg, frameImg].filter(Boolean)); return; }
     const first = !s.ready, moved = s.cam !== cam; Object.assign(s, { cam, photo, k, img, key, ready: true }); if (moved) { s.arm = armOf(cam); s.angle = s.arm.angle(REST); s.height = 0; s.moves = []; }
-    for (const a of s.loops) a.cancel(); s.loops = []; const old = s.stage.querySelectorAll("canvas"); s.stage.replaceChildren(); for (const c of old) c.width = c.height = 0;
+    for (const a of s.loops) a.cancel(); s.loops = []; s.loopDefs = [];
+    free(s, [...s.stage.querySelectorAll("canvas,img[data-blob]")]); s.stage.replaceChildren();
     s.stage.style.width = cam.w + "px"; s.stage.style.height = cam.h + "px"; fit(); img.className = "photo"; img.alt = ""; s.stage.append(img);
-    const look = ROOMS[photo]; if (look.air === "snow") sky(s, mask);
-    s.wall = place(el("div", "wall", s.stage), ...cam.wall); s.wall.style.fontSize = Math.max(cam.verse, 13 / s.scale) + "px"; s.wall.style.color = "#ffeee0"; s.wall.style.textShadow = look.pane ? "0 0 .5em rgba(6,8,14,.9),0 0 .2em rgba(6,8,14,.6)" : look.day ? "0 0 .5em rgba(20,30,26,.6)" : "0 0 .55em rgba(255,168,87,.5)";
+    if (look.air === "snow") { sky(s, mask); if (frameImg) s.stage.append(frameImg); }
+    s.wall = place(el("div", "wall", s.stage), ...cam.wall); s.wall.hidden = !lyricsOn; s.wall.style.fontSize = Math.max(cam.verse, 13 / s.scale) + "px"; s.wall.style.color = "#ffeee0"; s.wall.style.textShadow = look.pane ? "0 0 .5em rgba(6,8,14,.9),0 0 .2em rgba(6,8,14,.6)" : look.day ? "0 0 .5em rgba(20,30,26,.6)" : "0 0 .55em rgba(255,168,87,.5)";
     s.shelves = el("div", "", s.stage); s.shelves.style.inset = "0"; s.sleeve = el("div", "", s.stage); s.sleeve.style.inset = "0";
     // the record's plane, then the turn inside it
     const R = 0.345, [A, B, C, D] = [at(cam, -R, 0, 0), at(cam, R, 0, 0), at(cam, 0, -R, 0), at(cam, 0, R, 0)], n = 2 * cam.a, x = [(B[0] - A[0]) / (2 * R), (B[1] - A[1]) / (2 * R)], y = [(D[0] - C[0]) / (2 * R), (D[1] - C[1]) / (2 * R)];
     const plane = place(el("div", "", s.stage), (C[0] + D[0]) / 2 - n / 2, (C[1] + D[1]) / 2 - n / 2, n, n); plane.style.transform = `matrix(${[...x, ...y].map((v) => v / (n / 2)).join()},0,0)`; s.disc = el("div", "disc", plane); s.disc.style.cssText = "position:absolute;inset:0"; spinner(s);
-    s.stage.append(spindle(s)); const b = s.arm.box; s.metal = place(canvas((b[2] - b[0]) * k, (b[3] - b[1]) * k), b[0], b[1], b[2] - b[0], b[3] - b[1]); s.soft = canvas(s.metal.width, s.metal.height); s.drawn = null; s.stage.append(s.metal);
-    if (!look.day) { const l = place(el("div", "lamp", s.stage), cam.lamp[0] - 750, cam.lamp[1] - 750, 1500, 1500); loop(s, l, [{ opacity: 0.55 }, { opacity: 1, offset: 0.38 }, { opacity: 0.8, offset: 0.62 }, { opacity: 0.55 }], { duration: 7000, easing: "steps(70)" }); }
+    s.stage.append(pinImg); const b = s.arm.box; s.metal = place(canvas((b[2] - b[0]) * k, (b[3] - b[1]) * k), b[0], b[1], b[2] - b[0], b[3] - b[1]); s.soft = canvas(s.metal.width / 2, s.metal.height / 2); s.drawn = null; s.stage.append(s.metal);
+    if (lampImg) { lampImg.className = "lamp"; place(lampImg, cam.lamp[0] - 750, cam.lamp[1] - 750, 1500, 1500); s.stage.append(lampImg); loop(s, lampImg, [{ opacity: 0.55 }, { opacity: 1, offset: 0.38 }, { opacity: 0.8, offset: 0.62 }, { opacity: 0.55 }], { secs: 7, div: 12 }); }
     if (look.air && look.air !== "snow") sky(s);
     s.shown = null; if (first) s.stage.animate([{ opacity: 0 }, { opacity: 1 }], 500); song(first); live(player.isPlaying());
   }
-  /** The window glass of the snow photo as an alpha mask. */
+  /** The window glass of the snow photo as an alpha mask canvas. */
   async function glass(cam) {
     const r = await fetch(`${PHOTOS}mascara-${cam.name}-neve.webp`); if (!r.ok) throw new Error("mask"); const b = await createImageBitmap(await r.blob()), c = canvas(b.width, b.height), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(b, 0, 0); b.close();
     const d = g.getImageData(0, 0, c.width, c.height); let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0; for (let i = 0; i < d.data.length; i += 4) { const a = (d.data[i + 3] = d.data[i + 2]); if (a > 8) { const x = (i / 4) % c.width, y = (i / 4 / c.width) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); } }
-    const cut = canvas(x1 - x0, y1 - y0); cut.getContext("2d").putImageData(d, -x0, -y0); const z = cam.w / c.width; return { url: cut.toDataURL(), box: [x0 * z, y0 * z, (x1 - x0) * z, (y1 - y0) * z] };
+    const cut = canvas(x1 - x0, y1 - y0); cut.getContext("2d").putImageData(d, -x0, -y0); const z = cam.w / c.width; c.width = c.height = 0; return { cut, box: [x0 * z, y0 * z, (x1 - x0) * z, (y1 - y0) * z] };
   }
-  const loop = (s, e, frames, time) => { const a = e.animate(frames, { iterations: Infinity, ...time }); a.pause(); s.loops.push(a); return a; };
-  /** What falls or floats. Weather moves at 30 steps a second or fewer: it is slow, and it saves half the frames. */
+  /** Cuts the window glass out of the room photo at native photo pixels so snow sits behind it with no CSS mask pass. */
+  function frameCut(cam, img, mask) {
+    const [bx, by, bw, bh] = mask.box, sx = img.naturalWidth / cam.w, sy = img.naturalHeight / cam.h;
+    const c = canvas(bw * sx, bh * sy), g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+    g.drawImage(img, Math.round(bx * sx), Math.round(by * sy), c.width, c.height, 0, 0, c.width, c.height);
+    g.globalCompositeOperation = "destination-out"; g.drawImage(mask.cut, 0, 0, c.width, c.height); mask.cut.width = mask.cut.height = 0;
+    return place(c, bx, by, bw, bh);
+  }
+  function makeLoop(s, def) {
+    const sr = s.cad.rate / def.div, steps = Math.max(1, Math.round(def.secs * sr)), dur = (steps / sr) * 1000;
+    const a = def.el.animate(def.frames, { iterations: Infinity, duration: dur, easing: `steps(${steps})`, ...(def.dir ? { direction: def.dir } : {}) });
+    a.pause(); return a;
+  }
+  const loop = (s, e, frames, opt) => { const def = { el: e, frames, ...opt }; s.loopDefs.push(def); const a = makeLoop(s, def); s.loops.push(a); return a; };
+  function retime(s) {
+    if (!s.loopDefs.length) return;
+    const going = s.loops.some((a) => a.playState === "running"), st = s.turn?.startTime;
+    const old = s.loops; s.loops = s.loopDefs.map((def, i) => { const a = makeLoop(s, def), prev = old[i]; if (prev?.currentTime != null) a.currentTime = prev.currentTime; prev?.cancel(); if (going) { a.play(); if (st != null) a.startTime = st; } return a; });
+  }
+  /** What falls or floats. Steps divide the record's cadence so weather never adds extra compositor frames. */
   function sky(s, mask) {
-    const kind = ROOMS[s.photo].air, { w, h } = s.cam, box = mask?.box || [0, 0, w, h], out = place(el("div", "sky", s.stage), ...box); if (mask) { out.style.webkitMaskImage = `url(${mask.url})`; out.style.webkitMaskSize = "100% 100%"; }
+    const kind = ROOMS[s.photo].air, { w, h } = s.cam, box = mask?.box || [0, 0, w, h], out = place(el("div", "sky", s.stage), ...box);
     if (kind === "drops" || kind === "leaves") {
-      const i = el("img", "", out); i.src = PHOTOS + (kind === "drops" ? "chuva" : "folhas") + ".webp"; i.alt = ""; const v = Math.max(w, h);
-      if (kind === "drops") { Object.assign(i.style, { width: 1.2 * v + "px", height: 1.2 * v + "px", maxWidth: "none", left: w / 2 - 0.6 * v + "px", top: h / 2 - 0.6 * v + "px", opacity: 0.24 }); loop(s, i, [{ transform: `translateY(${-0.036 * v}px)` }, { transform: `translateY(${0.036 * v}px)` }], { duration: 24000, direction: "alternate", easing: "steps(360)" }); }
-      else { Object.assign(i.style, { width: 0.84 * v + "px", height: 0.84 * v + "px", maxWidth: "none", left: w - 0.78 * v + "px", top: -0.06 * v + "px", opacity: 0.5 }); loop(s, i, [{ transform: "rotate(-1.3deg)" }, { transform: "rotate(1.5deg) scale(1.025)" }], { duration: 11000, direction: "alternate", easing: "steps(330)" }); }
+      const v = Math.max(w, h);
+      if (kind === "drops") {
+        const d = Math.ceil(0.036 * v), e = place(el("div", "", out), 0, -d, w, h + 2 * d);
+        Object.assign(e.style, { background: `url(${PHOTOS}chuva.webp) center/${1.2 * v}px ${1.2 * v}px no-repeat`, opacity: 0.24 });
+        loop(s, e, [{ transform: `translateY(${-0.036 * v}px)` }, { transform: `translateY(${0.036 * v}px)` }], { secs: 24, dir: "alternate", div: 4 });
+      } else {
+        const i = el("img", "", out); i.src = PHOTOS + "folhas.webp"; i.alt = "";
+        Object.assign(i.style, { width: 0.84 * v + "px", height: 0.84 * v + "px", maxWidth: "none", left: w - 0.78 * v + "px", top: -0.06 * v + "px", opacity: 0.5 });
+        loop(s, i, [{ transform: "rotate(-1.3deg)" }, { transform: "rotate(1.5deg) scale(1.025)" }], { secs: 11, dir: "alternate", div: 2 });
+      }
       return;
     }
     const tile = flakes(kind).toDataURL(), snow = kind === "snow";
     for (const [side, secs, alpha] of snow ? [[430, 17, 0.5], [760, 16, 0.72], [1350, 15, 0.5]] : [[620, 75, 0.34], [1050, 90, 0.42]]) {
       const e = el("div", "", out); Object.assign(e.style, { left: 0, right: 0, top: -side + "px", height: box[3] + side + "px", background: `url(${tile}) 0 0/${side}px ${side}px`, opacity: alpha });
-      const go = [{ transform: "none" }, { transform: `translateY(${side}px)` }]; loop(s, e, snow ? go : go.reverse(), { duration: secs * 1000, easing: `steps(${secs * 30})` });
+      const go = [{ transform: "none" }, { transform: `translateY(${side}px)` }]; loop(s, e, snow ? go : go.reverse(), { secs, div: 2 });
     }
   }
   function spinner(s) {
-    const was = s.turn ? s.turn.currentTime % TURN : 0, rate = s.turn?.playbackRate, going = s.turn?.playState === "running"; s.turn?.cancel();
-    s.turn = s.disc.animate([{ transform: "rotate(0turn)" }, { transform: "rotate(1turn)" }], { duration: TURN, iterations: Infinity, easing: s.fast ? "steps(144)" : "linear" }); s.turn.currentTime = was; if (rate !== undefined) s.turn.playbackRate = rate; if (!going) s.turn.pause();
+    const was = s.turn ? s.turn.currentTime % s.cad.turn : 0, rate = s.turn?.playbackRate, going = s.turn?.playState === "running"; s.turn?.cancel();
+    s.turn = s.disc.animate([{ transform: "rotate(0turn)" }, { transform: "rotate(1turn)" }], { duration: s.cad.turn, iterations: Infinity, easing: s.cad.steps ? `steps(${s.cad.steps})` : "linear" });
+    s.turn.currentTime = was; if (rate !== undefined) s.turn.playbackRate = rate; if (!going) s.turn.pause();
   }
   /** The platter speeds up and brakes; the room's air stops with the music. The first step may take no time: that is not a stop. */
   function live(on) {
-    const s = S; if (!s?.ready) return; cancelAnimationFrame(s.ramp); s.toggle.innerHTML = icon(on ? "pause" : "play"); for (const a of s.loops) on ? a.play() : a.pause();
-    let last = performance.now(); const goal = on ? 1 : 0; if (s.spin === goal) { s.turn.playbackRate = 1; return on ? s.turn.play() : s.turn.pause(); } if (on) s.turn.play();
+    const s = S; if (!s?.ready) return; cancelAnimationFrame(s.ramp); s.toggle.innerHTML = icon(on ? "pause" : "play");
+    let last = performance.now(); const goal = on ? 1 : 0;
+    const sync = () => { const st = s.turn?.startTime; for (const a of s.loops) { if (on) { a.play(); if (st != null) a.startTime = st; } else a.pause(); } };
+    if (s.spin === goal) { s.turn.playbackRate = 1; on ? s.turn.play() : s.turn.pause(); sync(); return; }
+    if (on) s.turn.play(); sync();
     const step = (t) => { if (S !== s) return; s.spin += (goal - s.spin) * (1 - Math.exp(-Math.max(0, t - last) / (on ? 380 : 550))); last = t; if (Math.abs(goal - s.spin) < 0.012) s.spin = goal; if (s.spin || on) s.turn.playbackRate = Math.max(s.spin, 0.001); else s.turn.pause(); if (s.spin !== goal) s.ramp = requestAnimationFrame(step); }; s.ramp = requestAnimationFrame(step);
   }
 
   // ---------- following the music ----------
   const radius = (ahead = 0) => { const len = player.getDuration(); return !player.isPlaying() ? REST : len > 0 ? START - (START - END) * clamp((player.getProgress() + ahead) / len, 0, 1) : START; };
-  function changed() { song(false, true); }
+  function changed() { const s = S; if (s) { hush(s); clearTimeout(s.hushTimer); s.hushTimer = setTimeout(() => S === s && hush(s), 600); } song(false, true); }
   function flipped() { const s = S; if (!s?.ready) return; const on = player.isPlaying(); if (s.on === on) return; s.on = on; live(on); swing(false); follow(true); }
   async function song(still, fresh) {
     const s = S; if (!s?.ready) return; const t = track(), id = t ? t.uri + t.title : ""; s.on = player.isPlaying(); if (still && s.on) swing(false); else if (fresh && s.on && s.shown !== id) swing(true); else { if (!s.moves.length) s.angle = s.arm.angle(radius()); s.drawn = null; ink(s); }
@@ -357,13 +441,18 @@
     const row = shelf.filter((x) => x.uri !== t?.albumUri).slice(0, s.cam.shelf.length); remember(t);
     const pic = (u) => { if (!u) return null; if (!s.pics.has(u)) { s.pics.set(u, image(u).catch(() => null)); if (s.pics.size > 8) s.pics.delete(s.pics.keys().next().value); } return s.pics.get(u); };
     const key = s.key, main = await pic(t?.art); if (S !== s || s.shown !== id || s.key !== key) return;
-    const swap = (box, fresh) => { const old = [...box.children]; box.append(...fresh); if (cut) return drop(old); for (const e of fresh) e.animate([{ opacity: 0 }, { opacity: 1 }], 750); setTimeout(drop, 760, old); }, drop = (old) => old.forEach((e) => { if (e.width) e.width = e.height = 0; e.remove(); });
+    const swap = (box, fresh) => { const old = [...box.children]; box.append(...fresh); if (cut) return free(s, old); for (const e of fresh) e.animate([{ opacity: 0 }, { opacity: 1 }], 750); setTimeout(free, 760, s, old); };
+    const [sleeveImg, discImg] = await Promise.all([bitmap(s, cover(s, s.cam.sleeve, main, true)), bitmap(s, record(s, main))]);
+    if (S !== s || s.shown !== id || s.key !== key) { free(s, [sleeveImg, discImg]); return; }
     const card = el("div", "card"), [x0, y0, x1, y1] = hull(s.cam.sleeve); place(card, x0 + 40, y0, x1 - x0 - 80, y1 - y0 - (s.cam.tall ? 162 : 36)); const go = (uri) => () => { const p = Spicetify.URI?.from?.(uri)?.toURLPath?.(true); if (p) { close(); Spicetify.Platform.History.push(p); } };
     for (const [text, size, least, weight, color, uri] of t ? [[t.title, 44, 14, 700, 1, t.uri], [t.artist, 30, 11, 500, 0.9, t.artistUri], [t.album === t.title ? "" : t.album, 25, 10, 400, 0.68, t.albumUri]] : [[say.empty, 44, 14, 700, 1], [say.hint, 30, 11, 500, 0.9]]) if (text) { const b = el("button", "", card); b.textContent = text; b.style.cssText = `font-size:${Math.max(size, least / s.scale)}px;font-weight:${weight};line-height:1.2;color:rgba(255,246,234,${color})`; if (uri) b.onclick = go(uri); else b.disabled = true; }
-    swap(s.sleeve, [cover(s, s.cam.sleeve, main, true), card]); swap(s.disc, [record(s, main)]);
+    swap(s.sleeve, [sleeveImg, card]); swap(s.disc, [discImg]);
     // the shelf: newest on the right. Only when its albums changed.
-    const names = key + row.map((x) => x.uri).join(); if (names === s.row) return; const pics = await Promise.all(row.map((x) => pic(x.art))); if (S !== s || s.shown !== id || s.key !== key) return; s.row = names; const pieces = [];
-    row.forEach((x, i) => { const q = s.cam.shelf[s.cam.shelf.length - 1 - i], [a, b, c, d] = hull(q), slot = place(el("button", "slot"), a, b, c - a, d - b), tag = el("span", "", slot); tag.textContent = "▶ " + x.title; tag.style.fontSize = Math.max(22, 13 / s.scale) + "px"; slot.setAttribute("aria-label", `${x.title}, ${x.artist}`); slot.onclick = () => player.playUri(x.uri); pieces.push(cover(s, q, pics[i], false), slot); }); swap(s.shelves, pieces);
+    const names = key + row.map((x) => x.uri).join(); if (names === s.row) return; const pics = await Promise.all(row.map((x) => pic(x.art))); if (S !== s || s.shown !== id || s.key !== key) return;
+    const covs = await Promise.all(row.map((x, i) => bitmap(s, cover(s, s.cam.shelf[s.cam.shelf.length - 1 - i], pics[i], false))));
+    if (S !== s || s.shown !== id || s.key !== key) { free(s, covs); return; }
+    s.row = names; const pieces = [];
+    row.forEach((x, i) => { const q = s.cam.shelf[s.cam.shelf.length - 1 - i], [a, b, c, d] = hull(q), slot = place(el("button", "slot"), a, b, c - a, d - b), tag = el("span", "", slot); tag.textContent = "▶ " + x.title; tag.style.fontSize = Math.max(22, 13 / s.scale) + "px"; slot.setAttribute("aria-label", `${x.title}, ${x.artist}`); slot.onclick = () => player.playUri(x.uri); pieces.push(covs[i], slot); }); swap(s.shelves, pieces);
   }
 
   /** Lift, pass by the rest if the song changed, land in the right groove. */
@@ -376,19 +465,27 @@
     }; s.frame = requestAnimationFrame(step);
   }
   /** Redraws the arm only when the difference would show. */
-  function ink(s) { const d = s.drawn; if (d && d[1] === s.height && Math.abs(d[0] - s.angle) * s.cam.a * L * s.k < 0.25) return; s.drawn = [s.angle, s.height]; drawArm(s, s.angle, s.height); }
+  function ink(s) { const d = s.drawn, lim = s.moves.length ? 0.25 : Math.max(1, 0.75 * devicePixelRatio); if (d && d[1] === s.height && Math.abs(d[0] - s.angle) * s.cam.a * L * s.k < lim) return; s.drawn = [s.angle, s.height]; drawArm(s, s.angle, s.height); }
 
   /** Two looks a second at most: enough for the groove, and exact for the next line of the lyrics. */
   function follow(now) {
-    const s = S; if (!s?.ready) return; clearTimeout(s.timer); const pos = player.getProgress(), t = performance.now();
+    const s = S; if (!s?.ready) return; clearTimeout(s.timer); if (document.hidden) return; const pos = player.getProgress(), t = performance.now();
     if (s.seen && s.on && !now && Math.abs(pos - s.seen[0] - (t - s.seen[1])) > 1600 && !s.moves.length) swing(false); s.seen = [pos, t];
-    if (!s.moves.length && (s.on || now)) { s.angle = s.arm.angle(radius()); ink(s); } sing(pos); if (!s.on || document.hidden) return;
-    const next = s.verses.find((v) => v.at - 180 > pos); s.timer = setTimeout(follow, clamp(next ? next.at - 180 - pos + 8 : 500, 30, 500));
+    if (!s.moves.length && (s.on || now)) { s.angle = s.arm.angle(radius()); ink(s); } if (lyricsOn) sing(pos); if (!s.on) return;
+    const next = lyricsOn ? s.verses.find((v) => v.at - 180 > pos) : null; s.timer = setTimeout(follow, next ? clamp(next.at - 180 - pos + 8, 30, 1000) : 1000);
     if (room === "auto" && s.photo !== photoNow()) build();
   }
-  async function words() { const s = S, id = s.shown; s.verses = []; s.line = null; for (const p of s.wall.children) p.style.opacity = 0; const old = [...s.wall.children]; setTimeout(() => old.forEach((p) => p.remove()), 560); s.rows = new Map(); if (lyricsOn) { const v = await lyricsOf(track()); if (S !== s || s.shown !== id || !lyricsOn) return; s.verses = v; } follow(); }
+  async function words() {
+    const s = S, id = s.shown; s.verses = []; s.line = null; s.rows = new Map();
+    const old = [...s.wall.children];
+    if (old.length) { for (const p of old) p.style.opacity = 0; setTimeout(() => { old.forEach((p) => p.remove()); if (S === s && !lyricsOn) s.wall.hidden = true; }, 560); }
+    else s.wall.hidden = !lyricsOn;
+    if (lyricsOn) { s.wall.hidden = false; const v = await lyricsOf(track()); if (S !== s || s.shown !== id || !lyricsOn) return; s.verses = v; }
+    follow();
+  }
   function sing(pos) {
-    const s = S, v = s.verses; if (!v.length) return; let i = -1; while (i + 1 < v.length && v[i + 1].at <= pos + 180) i++; if (i === s.line) return; s.line = i;
+    const s = S, v = s.verses; if (!lyricsOn || document.hidden || !s.wall?.isConnected || s.wall.hidden || !v.length) return;
+    let i = -1; while (i + 1 < v.length && v[i + 1].at <= pos + 180) i++; if (i === s.line) return; s.line = i;
     const size = parseFloat(s.wall.style.fontSize), SMALL = 0.78, gap = size * 0.24, tall = s.cam.wall[3], want = [i - 1, i, i + 1, i + 2].filter((k) => k >= 0 && k < v.length), rows = s.rows, fresh = [];
     for (const [k, p] of rows) if (!want.includes(k)) { p.style.opacity = 0; p.style.pointerEvents = "none"; p.style.transform = `translateY(${p.y - size * 0.6}px) scale(${p.s})`; rows.delete(k); setTimeout(() => p.remove(), 560); }
     for (const k of want) if (!rows.has(k)) { const p = el("p", "", s.wall); p.textContent = v[k].text || "♪"; p.style.opacity = 0; p.onclick = () => player.seek(v[k].at); rows.set(k, p); fresh.push(p); }

@@ -123,6 +123,7 @@ const TABLE: &[(&str, &str)] = &[
     ("A autorização venceu. Conecte de novo.", "The authorization expired. Connect again."), ("Navegador", "Browser"),
     // outside themes: menus & dialogs
     ("Criar tema", "Create Theme"), ("Abrir tema", "Open Theme"), ("Abrir pasta", "Open Folder"), ("Editar tema", "Edit Theme"), ("Editar uma cópia", "Edit a Copy"), ("Mover para o Lixo", "Move to Trash"),
+    ("Feito por {}.", "Made by {}."), ("Tema “{}” instalado.", "Theme “{}” installed."),
     ("Mover o tema “{}” para o Lixo?", "Move the theme “{}” to the Trash?"),
     ("Escolha um arquivo .disckotheme ou a pasta de um tema.", "Choose a .disckotheme file or a theme folder."),
     ("Instalar o tema “{}”?", "Install the theme “{}”?"), ("Por {}", "By {}"), ("Sem autor", "No author"), ("Sem licença informada", "No license given"),

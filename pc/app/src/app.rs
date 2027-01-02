@@ -905,6 +905,11 @@ impl DisckoApp {
             return;
         }
 
+        // a question is open: it takes Esc, and the room must not react behind it
+        if self.pending_install.is_some() || self.pending_delete.is_some() {
+            return;
+        }
+
         if pressed_esc {
             if self.bar.theme_popover {
                 self.bar.theme_popover = false;
@@ -1210,6 +1215,7 @@ impl eframe::App for DisckoApp {
             ctx.request_repaint();
         }
         if let Some(path) = self.pending_open.lock().ok().and_then(|mut g| g.take()).or_else(crate::single::take_pending_open) {
+            self.wake_from_rest();
             self.open_theme_path(path);
             ctx.request_repaint();
         }
@@ -1312,7 +1318,7 @@ impl eframe::App for DisckoApp {
         }
 
         // Drag-and-drop `.disckotheme` file or theme folder onto the room window
-        if self.photo.is_none() && !self.onboarding.active && self.pending_install.is_none() {
+        if self.photo.is_none() && !self.onboarding.active && self.pending_install.is_none() && self.pending_delete.is_none() {
             let dropped: Vec<PathBuf> = ctx.input(|i| {
                 i.raw
                     .dropped_files
@@ -2236,7 +2242,7 @@ enum InstallChoice {
 }
 
 fn draw_install_modal(ctx: &egui::Context, inst: &PendingInstall) -> InstallChoice {
-    let mut choice = InstallChoice::Pending;
+    let mut choice = if ctx.input(|i| i.key_pressed(Key::Escape)) { InstallChoice::Cancel } else { InstallChoice::Pending };
     let screen = ctx.viewport_rect();
     Area::new(Id::unique("install_backdrop"))
         .order(Order::Foreground)
@@ -2307,7 +2313,7 @@ enum DeleteChoice {
 }
 
 fn draw_delete_modal(ctx: &egui::Context, name: &str) -> DeleteChoice {
-    let mut choice = DeleteChoice::Pending;
+    let mut choice = if ctx.input(|i| i.key_pressed(Key::Escape)) { DeleteChoice::Cancel } else { DeleteChoice::Pending };
     let screen = ctx.viewport_rect();
     Area::new(Id::unique("delete_backdrop"))
         .order(Order::Foreground)

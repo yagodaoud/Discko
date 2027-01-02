@@ -80,6 +80,7 @@ dependencies = [
 name = "app"
 version = "1.1.2"
 dependencies = [
+ "arboard",
  "base",
  "cloud",
  "eframe",
@@ -2805,9 +2806,15 @@ version = "1.1.2"
 dependencies = [
  "base",
  "chrono",
+ "crc32fast",
  "eframe",
  "egui",
+ "flate2",
+ "getrandom 0.3.4",
  "image",
+ "libc",
+ "serde_json",
+ "windows",
  "winit",
 ]
 

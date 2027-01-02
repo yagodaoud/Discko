@@ -12,6 +12,7 @@ W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 assemble() { # $1: folder that plays the part of /usr
   install -Dm755 target/$T/release/discko "$1/bin/discko"
   install -Dm644 linux/discko.desktop "$1/share/applications/discko.desktop"
+  install -Dm644 linux/discko.xml "$1/share/mime/packages/discko.xml"
   install -Dm644 app/resources/discko.png "$1/share/icons/hicolor/256x256/apps/discko.png"
 }
 
@@ -33,6 +34,19 @@ Homepage: https://github.com/yagodaoud/Discko
 Description: A cozy turntable for your second monitor
  Shows what is playing on Spotify or any other music app, on a record player.
 F
+cat > "$D/DEBIAN/postinst" <<'P'
+#!/bin/sh
+set -e
+if command -v update-mime-database >/dev/null 2>&1; then update-mime-database /usr/share/mime >/dev/null 2>&1 || true; fi
+if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database /usr/share/applications >/dev/null 2>&1 || true; fi
+P
+cat > "$D/DEBIAN/postrm" <<'P'
+#!/bin/sh
+set -e
+if command -v update-mime-database >/dev/null 2>&1; then update-mime-database /usr/share/mime >/dev/null 2>&1 || true; fi
+if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database /usr/share/applications >/dev/null 2>&1 || true; fi
+P
+chmod 755 "$D/DEBIAN/postinst" "$D/DEBIAN/postrm"
 chmod -R u=rwX,go=rX "$D"; dpkg-deb --root-owner-group -Zxz --build "$D" "$O/Discko-Linux-amd64.deb" >/dev/null
 
 if command -v appimagetool >/dev/null; then

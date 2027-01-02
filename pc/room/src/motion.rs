@@ -141,7 +141,7 @@ mod tests {
     }
     #[test]
     fn arm_lifts_lands_and_follows_the_song() {
-        let arm = Arm::new(&WIDE); let mut s = Swing::at(arm.angle(REST)); s.go(true); let (mut t, mut top) = (0f64, 0f32);
+        let arm = Arm::new(std::sync::Arc::clone(&WIDE)); let mut s = Swing::at(arm.angle(REST)); s.go(true); let (mut t, mut top) = (0f64, 0f32);
         while s.busy() { s.step(1. / 60., &arm, |a| arm.angle(groove(true, t + a, 200.))); t += 1. / 60.; top = top.max(s.height); assert!(t < 5.) }
         assert!(top > 0.99 && s.height == 0. && (2.7..3.).contains(&t));
         assert!(arm.travel(s.angle - arm.angle(groove(true, t, 200.))) < 1.5); // lands where the music is

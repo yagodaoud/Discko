@@ -1,4 +1,5 @@
 //! The turntable's arm: 3D geometry projected onto the photo's camera, drawn straight as a mesh (nothing is baked while it moves).
+use std::sync::Arc;
 use crate::{camera::Camera, paint::*};
 use egui::{Color32, Mesh, Pos2, Vec2, epaint::Vertex, epaint::WHITE_UV, pos2, vec2};
 
@@ -9,22 +10,26 @@ pub const REST: f32 = 1.15;
 pub const START: f32 = 0.95;
 pub const END: f32 = 0.45;
 
-pub struct Arm { cam: &'static Camera, p: Pos2, reach: f32, dir: f32 }
+pub struct Arm { cam: Arc<Camera>, p: Pos2, reach: f32, dir: f32 }
 
 impl Arm {
-    pub fn new(v: &'static Camera) -> Self {
+    pub fn new(v: Arc<Camera>) -> Self {
         let w0 = 1. - v.k2 * H; let dy = v.hole.y - v.cy; let z = (dy * w0 + v.e * H) / (v.b + dy * v.k);
         let p = pos2(((v.hole.x - v.cx) * (w0 - v.k * z) - v.d * z) / v.a, z);
         Self { cam: v, p, reach: p.to_vec2().length(), dir: (-p.y).atan2(-p.x) }
     }
+    pub fn base(&self) -> Pos2 { self.p }
     /// Angle that puts the needle on this radius of the record.
-    pub fn angle(&self, r: f32) -> f32 { self.dir - ((self.reach * self.reach + L * L - r * r) / (2. * self.reach * L)).acos() }
+    pub fn angle(&self, r: f32) -> f32 {
+        let cos = ((self.reach * self.reach + L * L - r * r) / (2. * self.reach * L)).clamp(-1., 1.);
+        self.dir - cos.acos()
+    }
     /// How far the tip moves on screen, in photo pixels, for this difference in angle.
     pub fn travel(&self, d: f32) -> f32 { d.abs() * self.cam.a * L }
 
     /// `to`: photo point → window point; `k`: scale; `soft`: one pixel, in window points.
     pub fn mesh(&self, angle: f32, raised: f32, to: impl Fn(Pos2) -> Pos2, k: f32, soft: f32, light: (Rgb, f32)) -> Mesh {
-        let v = self.cam; let (n, c) = angle.sin_cos(); let lift = raised * 0.075; let t = v.a * 0.031;
+        let v = &self.cam; let (n, c) = angle.sin_cos(); let lift = raised * 0.075; let t = v.a * 0.031;
         // u: along the arm; v: towards the outside of the record
         let at = |u: f32, s: f32, h: f32| v.at(self.p.x + u * c + s * n, self.p.y + u * n - s * c, h + lift * u.max(0.) / L);
         let mut m = Pen { mesh: Mesh::default(), soft };
@@ -153,8 +158,8 @@ mod tests {
     use crate::camera::{TALL, WIDE};
     #[test]
     fn needle_lands_on_the_asked_radius_and_the_axle_on_the_hole() {
-        for cam in [&WIDE, &TALL] {
-            let a = Arm::new(cam);
+        for cam in [Arc::clone(&WIDE), Arc::clone(&TALL)] {
+            let a = Arm::new(Arc::clone(&cam));
             assert!((cam.at(a.p.x, a.p.y, H) - cam.hole).length() < 0.5);
             for r in [REST, START, 0.7, END] {
                 let t = a.angle(r); let tip = pos2(a.p.x + L * t.cos(), a.p.y + L * t.sin());
@@ -167,7 +172,7 @@ mod tests {
     }
     #[test]
     fn arm_mesh_is_valid() {
-        let a = Arm::new(&WIDE); let m = a.mesh(a.angle(0.7), 0.5, |p| p, 1., 1., ([0.; 3], 0.));
+        let a = Arm::new(Arc::clone(&WIDE)); let m = a.mesh(a.angle(0.7), 0.5, |p| p, 1., 1., ([0.; 3], 0.));
         assert!(m.is_valid() && m.vertices.len() < 4000 && m.vertices.iter().all(|v| v.pos.is_finite()));
     }
 }

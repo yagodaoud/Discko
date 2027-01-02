@@ -76,8 +76,13 @@ impl Decor {
     /// What changes in the photo. The weather goes on top of it.
     pub(crate) fn paint(self) -> Self { Self { air: "auto", ..self } }
     pub(crate) fn plain(self) -> bool { self.paint() == Self::default() }
+    #[cfg(test)]
     pub(crate) fn sky(self, photo: Photo) -> Air { let r = photo.room(); match self.air { "nada" => Air::None, "chuva" => if r.pane { Air::Rain } else { Air::Drops }, "neve" => Air::Snow, "poeira" => Air::Dust, _ => r.air } }
+    pub(crate) fn sky_for(self, default_air: Air, pane: bool) -> Air {
+        match self.air { "nada" => Air::None, "chuva" => if pane { Air::Rain } else { Air::Drops }, "neve" => Air::Snow, "poeira" => Air::Dust, _ => default_air }
+    }
     /// Snow and rain outside: the room has to be redrawn on top of them.
+    #[cfg(test)]
     pub(crate) fn outside(self, photo: Photo) -> bool { photo.room().pane && matches!(self.sky(photo), Air::Rain | Air::Snow) }
     /// Color and strength of the light that breathes around the lamp.
     pub(crate) fn glow(self, base: Rgb) -> (Rgb, f32) {

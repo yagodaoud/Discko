@@ -42,7 +42,7 @@ pub fn current(v: &[Verse], ms: u64) -> i64 { v.partition_point(|v| v.at_ms <= m
 
 impl Wall {
     /// Returns the instant of the clicked line and whether something still moves.
-    pub fn show(&mut self, ui: &Ui, area: Rect, size: f32, light: Rgb, day: bool, pane: bool, key: &str, verses: &[Verse], ms: u64, t: f64) -> (Option<u64>, bool) {
+    pub fn show(&mut self, ui: &Ui, area: Rect, size: f32, light: Rgb, custom_ink: Option<Rgb>, day: bool, pane: bool, key: &str, verses: &[Verse], ms: u64, t: f64) -> (Option<u64>, bool) {
         let ctx = ui.ctx(); let look = (area.width(), size, ctx.pixels_per_point());
         let of = Some(print(key, verses)); let same = self.of == of; // by content: the list may come cloned at every frame
         let mut cut = false;
@@ -57,7 +57,22 @@ impl Wall {
         if verses.is_empty() { self.index = None }
         self.rows.retain(|_, r| !r.gone || r.moving(t));
 
-        let warm = mix(light, [1.; 3], 0.78); let (halo, glow) = if pane { (rgb(6, 8, 14), 0.9) } else if day { (rgb(20, 30, 26), 0.6) } else { (light, 0.55) };
+        let warm = custom_ink.unwrap_or_else(|| mix(light, [1.; 3], 0.78));
+        let text_alpha = if custom_ink.is_some() { 1.0 } else { 0.94 };
+        let soft = custom_ink.is_some_and(|c| {
+            let v = c[0].max(c[1]).max(c[2]);
+            let s = if v > 0. { (v - c[0].min(c[1]).min(c[2])) / v } else { 0. };
+            v * (1. - s * 0.35) < 0.5
+        });
+        let (halo, glow) = if soft {
+            (rgb(255, 250, 240), 0.7)
+        } else if pane {
+            (rgb(6, 8, 14), 0.9)
+        } else if day {
+            (rgb(20, 30, 26), 0.6)
+        } else {
+            (light, 0.55)
+        };
         let (mut hit, mut moving) = (None, false); let m = size * 0.5;
         for (&k, r) in &self.rows {
             moving |= r.moving(t); let [y, s, mut a] = r.now(t);
@@ -71,7 +86,7 @@ impl Wall {
             if pane { a = (a * 1.92).min(0.46 + (a - 0.24) * 0.71) } // the window behind has lights of its own: the dimmed lines have to show more
             let at = area.min + vec2(0., y); let p = ui.painter();
             if let Some(h) = &r.halo { p.image(h.id(), Rect::from_min_size(at - Vec2::splat(m * s), (r.text.size() + Vec2::splat(2. * m)) * s), UV, ink(halo, glow * a)); }
-            draw(p, &r.text, at, s, ink(warm, 0.94 * a));
+            draw(p, &r.text, at, s, ink(warm, text_alpha * a));
         }
         (hit, moving)
     }

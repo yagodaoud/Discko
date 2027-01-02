@@ -1,29 +1,32 @@
 //! Core of the Discko app: brings together room, sound, cloud, bar, library, settings,
 //! welcome screen, rest clock, shortcuts, window persistence and the `--photo` mode.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{
-    Arc, Mutex,
+    Arc, Mutex, mpsc,
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration, Instant};
 
-use base::{Art, Command, Item, Load, Playback, Pixels, Repeat, Track, Verse};
+use base::{Art, Command, Item, Load, Playback, Pixels, Repeat, Track, Verse, tr, tr1};
 use egui::{
-    Align2, Area, Color32, ColorImage, CornerRadius, Event, Id, Key, Order, Pos2, Rect, Stroke,
-    TextureHandle, TextureOptions, Vec2, ViewportCommand, pos2, vec2,
+    Align2, Area, Color32, ColorImage, CornerRadius, Event, Id, Key, Order, Pos2, Rect, Sense,
+    Stroke, TextureHandle, TextureOptions, Vec2, ViewportCommand, pos2, vec2,
 };
 use cloud::{Cloud, Login, Update};
-use room::{Act, Room, View};
+use room::{Act, Catalog, Room, View, pack::Pack};
 use sound::{Players, Source};
 
 use crate::{
     bar::{self, BarAction, BarContext, BarState},
     clock::{self, LocalTime},
+    editor::{Editor, EditorOutcome},
     fake::FakeData,
     fonts,
     library::{self, LibraryAction, LibraryData, LibraryState, LibraryTab},
     onboarding::{self, OnboardingAction, OnboardingState, Step},
+    platform::{self, DialogKind},
     wall::{self, Cmd, Wall},
     settings::{self, MonitorEntry, SettingsAction, SettingsState, SettingsView},
     theme::{self, CoverCache},
@@ -37,9 +40,17 @@ pub struct StartupConfig {
     pub photo_dir: Option<PathBuf>,
     pub fake_env: bool,
     pub activate_flag: Arc<AtomicBool>,
+    pub pending_open: Arc<Mutex<Option<PathBuf>>>,
     pub egui_ctx_slot: Arc<Mutex<Option<egui::Context>>>,
     pub players: Players,
     pub cloud: Cloud,
+}
+
+struct PendingInstall {
+    path: PathBuf,
+    pack: Pack,
+    is_folder: bool,
+    overwrite: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -160,6 +171,16 @@ pub struct DisckoApp {
     fake_env: bool,
     winit_window: Option<Arc<winit::window::Window>>,
     activate_flag: Arc<AtomicBool>,
+    pending_open: Arc<Mutex<Option<PathBuf>>>,
+
+    // Custom themes & editor
+    catalog: Catalog,
+    badge_tex: HashMap<String, (String, TextureHandle)>,
+    editor: Option<Editor>,
+    pending_install: Option<PendingInstall>,
+    pending_delete: Option<(String, String)>,
+    open_dialog_rx: Option<mpsc::Receiver<Option<PathBuf>>>,
+    last_catalog_poll: Instant,
 
     // Preferences
     theme_id: String,
@@ -228,10 +249,11 @@ impl DisckoApp {
         let app_icon_tex = load_embedded_icon_texture(&cc.egui_ctx);
         let winit_window = cc.winit_window().cloned();
 
+        let catalog = Catalog::new(room::themes_dir(&platform::config_dir()));
         let theme_id = cfg
             .cloud
             .pref("tema")
-            .filter(|t| room::THEMES.iter().any(|x| x.id == t))
+            .filter(|t| room::THEMES.iter().any(|x| x.id == t) || catalog.find(t).is_some())
             .unwrap_or_else(|| "auto".into());
         let mut decor = room::Decor::default();
         for key in room::Decor::KEYS {
@@ -297,6 +319,15 @@ impl DisckoApp {
             fake_env: cfg.fake_env,
             winit_window,
             activate_flag: cfg.activate_flag,
+            pending_open: cfg.pending_open,
+
+            catalog,
+            badge_tex: HashMap::new(),
+            editor: None,
+            pending_install: None,
+            pending_delete: None,
+            open_dialog_rx: None,
+            last_catalog_poll: Instant::now(),
 
             theme_id,
             decor,
@@ -343,8 +374,51 @@ impl DisckoApp {
         }
     }
 
-    /// Uses the local stand-in in `--photo` mode, or with `DISCKO_FAKE=1` (debug) only while
-    /// `sound`/`cloud` don't return actual fake data yet.
+    fn open_theme_path(&mut self, path: PathBuf) {
+        if self.editor.is_some() {
+            return;
+        }
+        let is_folder = std::fs::symlink_metadata(&path)
+            .map(|m| m.is_dir())
+            .unwrap_or(false);
+        match Pack::open(&path) {
+            Ok(pack) => {
+                let overwrite = self.catalog.list.iter().any(|p| p.id == pack.id);
+                self.pending_install = Some(PendingInstall {
+                    path,
+                    pack,
+                    is_folder,
+                    overwrite,
+                });
+            }
+            Err(e) => {
+                self.toast = Some((e, Instant::now() + Duration::from_secs(2)));
+            }
+        }
+    }
+
+    fn ensure_badges(&mut self, ctx: &egui::Context, themes: &[room::ThemeItem]) -> HashMap<String, TextureHandle> {
+        let mut out = HashMap::new();
+        for t in themes {
+            let Some(pack) = &t.pack else { continue };
+            let mark = pack.mark.clone();
+            let valid = self
+                .badge_tex
+                .get(&t.id)
+                .is_some_and(|(m, _)| *m == mark);
+            if !valid {
+                if let Some(ci) = self.catalog.badge(pack).cloned() {
+                    let h = ctx.load_texture(format!("theme_badge_{}_{}", t.id, mark), ci, TextureOptions::LINEAR);
+                    self.badge_tex.insert(t.id.clone(), (mark, h));
+                }
+            }
+            if let Some((_, h)) = self.badge_tex.get(&t.id) {
+                out.insert(t.id.clone(), h.clone());
+            }
+        }
+        out
+    }
+
     fn use_local_fake(&self) -> bool {
         if self.photo.is_some() {
             return true;
@@ -1120,6 +1194,18 @@ impl eframe::App for DisckoApp {
             ctx.send_viewport_cmd(ViewportCommand::Focus);
             ctx.request_repaint();
         }
+        if let Some(path) = self.pending_open.lock().ok().and_then(|mut g| g.take()).or_else(crate::single::take_pending_open) {
+            self.open_theme_path(path);
+            ctx.request_repaint();
+        }
+        if ctx.input(|i| i.viewport().close_requested()) {
+            if let Some(ed) = &mut self.editor {
+                if ed.dirty {
+                    ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                    ed.confirm_close = true;
+                }
+            }
+        }
         if self.cloud.update() == Update::Closing {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
@@ -1166,6 +1252,64 @@ impl eframe::App for DisckoApp {
         });
         if hidden && self.photo.is_none() {
             return;
+        }
+
+        // Poll async file-open dialog ("Abrir tema" in Settings)
+        if let Some(rx) = self.open_dialog_rx.take() {
+            match rx.try_recv() {
+                Ok(Some(path)) => self.open_theme_path(path),
+                Ok(None) | Err(mpsc::TryRecvError::Disconnected) => {}
+                Err(mpsc::TryRecvError::Empty) => self.open_dialog_rx = Some(rx),
+            }
+        }
+
+        // Poll themes folder for external edits (cheap when folder doesn't exist)
+        if self.photo.is_none() && self.last_catalog_poll.elapsed() >= Duration::from_millis(1500) {
+            self.last_catalog_poll = Instant::now();
+            if self.catalog.poll_changes() {
+                if self.theme_id.starts_with("tema:") && self.catalog.find(&self.theme_id).is_none() {
+                    self.theme_id = "auto".into();
+                }
+            }
+        }
+
+        // Full-window Theme Editor mode
+        if let Some(mut ed) = self.editor.take() {
+            let outcome = ed.show(ui, &mut self.catalog);
+            match outcome {
+                EditorOutcome::Open => self.editor = Some(ed),
+                EditorOutcome::Close => {
+                    self.catalog.reload();
+                    ctx.request_repaint();
+                }
+                EditorOutcome::UseTheme(tid) => {
+                    self.theme_id = tid.clone();
+                    self.cloud.set_pref("tema", &tid);
+                    self.editor = Some(ed);
+                    ctx.request_repaint();
+                }
+            }
+            self.save_window_geometry_if_needed(&ctx, false);
+            return;
+        }
+
+        // Drag-and-drop `.disckotheme` file or theme folder onto the room window
+        if self.photo.is_none() && !self.onboarding.active && self.pending_install.is_none() {
+            let dropped: Vec<PathBuf> = ctx.input(|i| {
+                i.raw
+                    .dropped_files
+                    .iter()
+                    .map(|f| f.path().to_path_buf())
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .collect()
+            });
+            if let Some(p) = dropped.into_iter().next() {
+                let is_theme = p.extension().and_then(|s| s.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(room::pack::EXT))
+                    || p.join(room::pack::FILE).is_file();
+                if is_theme {
+                    self.open_theme_path(p);
+                }
+            }
         }
 
         // Screen capture (`--photo`)
@@ -1317,12 +1461,16 @@ impl eframe::App for DisckoApp {
         let verses = self.current_lyrics(&now);
 
         let look = self.wall.look();
+        let active_pack = self.catalog.find(&self.theme_id);
         let room_act = {
             let view = View {
                 now: &now,
                 cover,
                 shelf: &shelf,
                 theme: &self.theme_id,
+                pack: active_pack.clone(),
+                keep_plate: false,
+                demo: false,
                 decor: self.decor,
                 verses: &verses,
                 fps: look.fps,
@@ -1560,11 +1708,27 @@ impl eframe::App for DisckoApp {
         let monitors = self.list_monitors();
         let sources = self.current_sources();
         let login = self.current_login();
+        let need_themes_ui = self.settings.open
+            || self.settings.bloom.busy()
+            || self.bar.theme_popover
+            || self.bar.popover.visible();
+        let shown_themes = if need_themes_ui { self.catalog.shown() } else { Vec::new() };
+        let theme_badges = if need_themes_ui {
+            self.ensure_badges(&ctx, &shown_themes)
+        } else {
+            HashMap::new()
+        };
+        let is_custom_theme = active_pack.is_some();
+
         let set_inset = if self.settings.open || self.settings.bloom.busy() {
             let language = self.cloud.pref("idioma").unwrap_or_else(|| "auto".into());
             let sview = SettingsView {
                 language: &language,
                 theme_id: &self.theme_id,
+                themes: &shown_themes,
+                badges: &theme_badges,
+                broken_themes: &self.catalog.broken,
+                is_custom_theme,
                 decor: self.decor,
                 chosen_source: self.chosen_source.as_deref(),
                 sources: &sources,
@@ -1586,8 +1750,44 @@ impl eframe::App for DisckoApp {
             match act {
                 SettingsAction::Close => self.settings.open = false,
                 SettingsAction::SelectTheme(id) => {
-                    self.theme_id = id.to_string();
-                    self.cloud.set_pref("tema", id);
+                    self.theme_id = id.clone();
+                    self.cloud.set_pref("tema", &id);
+                }
+                SettingsAction::CreateTheme => {
+                    self.settings.open = false;
+                    self.library.open = false;
+                    self.bar.theme_popover = false;
+                    self.editor = Some(Editor::new(None));
+                }
+                SettingsAction::OpenThemeFile => {
+                    if self.open_dialog_rx.is_none() {
+                        let (tx, rx) = mpsc::channel();
+                        let wake = ctx.clone();
+                        std::thread::spawn(move || {
+                            let res = platform::run_dialog(DialogKind::PickThemeFile);
+                            let _ = tx.send(res);
+                            wake.request_repaint();
+                        });
+                        self.open_dialog_rx = Some(rx);
+                    }
+                }
+                SettingsAction::OpenThemeFolder => {
+                    platform::open_folder(&self.catalog.home);
+                }
+                SettingsAction::EditTheme(id) => {
+                    if let Some(p) = self.catalog.find(&id) {
+                        self.settings.open = false;
+                        self.library.open = false;
+                        self.bar.theme_popover = false;
+                        self.editor = Some(Editor::new(Some((*p).clone())));
+                    }
+                }
+                SettingsAction::DeleteTheme(id) => {
+                    if let Some(p) = self.catalog.find(&id) {
+                        if !p.stock {
+                            self.pending_delete = Some((id, p.name.clone()));
+                        }
+                    }
                 }
                 SettingsAction::SetDecor(d, keep) => {
                     self.decor = d;
@@ -1709,6 +1909,8 @@ impl eframe::App for DisckoApp {
         let bc = BarContext {
             now: &now,
             theme_id: &self.theme_id,
+            themes: &shown_themes,
+            badges: &theme_badges,
             show_lyrics: self.show_lyrics,
             pinned: self.pinned,
             fullscreen: self.fullscreen,
@@ -1760,8 +1962,8 @@ impl eframe::App for DisckoApp {
                         .set_pref("letra", if self.show_lyrics { "1" } else { "0" });
                 }
                 BarAction::SelectTheme(id) => {
-                    self.theme_id = id.to_string();
-                    self.cloud.set_pref("tema", id);
+                    self.theme_id = id.clone();
+                    self.cloud.set_pref("tema", &id);
                 }
                 BarAction::NextMonitor => self.next_monitor(&ctx),
                 BarAction::ToggleFullscreen => self.toggle_fullscreen(&ctx),
@@ -1833,7 +2035,50 @@ impl eframe::App for DisckoApp {
             }
         }
 
-        // 7. Short notice (toast from `cloud.notice()`)
+        // 7. Install / Delete theme confirmation modals
+        if let Some(inst) = self.pending_install.take() {
+            match draw_install_modal(&ctx, &inst) {
+                InstallChoice::Pending => self.pending_install = Some(inst),
+                InstallChoice::Cancel => {}
+                InstallChoice::OpenInEditor => {
+                    self.settings.open = false;
+                    self.library.open = false;
+                    self.editor = Some(Editor::new(Some(inst.pack)));
+                }
+                InstallChoice::Install => match self.catalog.install(&inst.path) {
+                    Ok(saved) => {
+                        let tid = format!("tema:{}", saved.id);
+                        self.theme_id = tid.clone();
+                        self.cloud.set_pref("tema", &tid);
+                        self.toast = Some((tr1("Tema “{}” instalado.", &saved.name), Instant::now()));
+                    }
+                    Err(e) => {
+                        self.toast = Some((e, Instant::now() + Duration::from_secs(2)));
+                    }
+                },
+            }
+        }
+
+        if let Some((del_id, del_name)) = self.pending_delete.take() {
+            match draw_delete_modal(&ctx, &del_name) {
+                DeleteChoice::Pending => self.pending_delete = Some((del_id, del_name)),
+                DeleteChoice::Cancel => {}
+                DeleteChoice::Confirm => {
+                    if let Some(p) = self.catalog.find(&del_id) {
+                        if let Some(home) = &p.home {
+                            let _ = platform::trash_folder(home);
+                        }
+                    }
+                    self.catalog.reload();
+                    if self.theme_id == del_id {
+                        self.theme_id = "auto".into();
+                        self.cloud.set_pref("tema", "auto");
+                    }
+                }
+            }
+        }
+
+        // 8. Short notice (toast from `cloud.notice()`)
         if let Some((msg, shown_at)) = &self.toast {
             let total = Duration::from_secs(4);
             let elapsed = shown_at.elapsed(); // zero while `shown_at` is in the future
@@ -1963,4 +2208,124 @@ fn save_color_image_png(img: &ColorImage, path: &std::path::Path) -> Result<(), 
 #[allow(dead_code)]
 fn _unused_helpers(_: Rect, _: Pos2, _: Vec2) {
     let _ = (pos2(0.0, 0.0), vec2(0.0, 0.0));
+}
+
+enum InstallChoice {
+    Pending,
+    Install,
+    OpenInEditor,
+    Cancel,
+}
+
+fn draw_install_modal(ctx: &egui::Context, inst: &PendingInstall) -> InstallChoice {
+    let mut choice = InstallChoice::Pending;
+    let screen = ctx.viewport_rect();
+    Area::new(Id::unique("install_backdrop"))
+        .order(Order::Foreground)
+        .fixed_pos(screen.min)
+        .show(ctx, |ui| {
+            ui.allocate_exact_size(screen.size(), Sense::click());
+            ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(150));
+        });
+    Area::new(Id::unique("install_modal"))
+        .order(Order::Tooltip)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            egui::Frame::NONE
+                .fill(theme::BG_ELEVATED)
+                .corner_radius(CornerRadius::same(theme::RADIUS))
+                .stroke(Stroke::new(1.0, theme::BORDER))
+                .shadow(theme::panel_shadow())
+                .inner_margin(egui::Margin::same(22))
+                .show(ui, |ui| {
+                    ui.set_max_width(380.0);
+                    ui.label(
+                        egui::RichText::new(tr1("Instalar o tema “{}”?", &inst.pack.name))
+                            .font(fonts::bold(16.5))
+                            .color(theme::TEXT_PRIMARY),
+                    );
+                    ui.add_space(8.0);
+                    let mut lines = Vec::new();
+                    if !inst.pack.author.is_empty() {
+                        lines.push(tr1("Feito por {}.", &inst.pack.author));
+                    }
+                    if !inst.pack.license.is_empty() {
+                        lines.push(tr1("Licença: {}.", &inst.pack.license));
+                    }
+                    if inst.overwrite {
+                        lines.push(tr("Já existe um tema com este nome: ele será atualizado.").to_string());
+                    }
+                    if !lines.is_empty() {
+                        ui.label(
+                            egui::RichText::new(lines.join("\n"))
+                                .font(fonts::regular(13.0))
+                                .color(theme::TEXT_SECONDARY),
+                        );
+                        ui.add_space(12.0);
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                        if theme::pill_button(ui, "Instalar e usar", None, theme::PillStyle::ActiveWhite, 32.0).clicked() {
+                            choice = InstallChoice::Install;
+                        }
+                        if inst.is_folder
+                            && theme::pill_button(ui, "Abrir no editor", None, theme::PillStyle::Secondary, 32.0).clicked()
+                        {
+                            choice = InstallChoice::OpenInEditor;
+                        }
+                        if theme::pill_button(ui, "Cancelar", None, theme::PillStyle::Ghost, 32.0).clicked() {
+                            choice = InstallChoice::Cancel;
+                        }
+                    });
+                });
+        });
+    choice
+}
+
+enum DeleteChoice {
+    Pending,
+    Confirm,
+    Cancel,
+}
+
+fn draw_delete_modal(ctx: &egui::Context, name: &str) -> DeleteChoice {
+    let mut choice = DeleteChoice::Pending;
+    let screen = ctx.viewport_rect();
+    Area::new(Id::unique("delete_backdrop"))
+        .order(Order::Foreground)
+        .fixed_pos(screen.min)
+        .show(ctx, |ui| {
+            ui.allocate_exact_size(screen.size(), Sense::click());
+            ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(150));
+        });
+    Area::new(Id::unique("delete_modal"))
+        .order(Order::Tooltip)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            egui::Frame::NONE
+                .fill(theme::BG_ELEVATED)
+                .corner_radius(CornerRadius::same(theme::RADIUS))
+                .stroke(Stroke::new(1.0, theme::BORDER))
+                .shadow(theme::panel_shadow())
+                .inner_margin(egui::Margin::same(22))
+                .show(ui, |ui| {
+                    ui.set_max_width(360.0);
+                    ui.label(
+                        egui::RichText::new(tr1("Mover o tema “{}” para o Lixo?", name))
+                            .font(fonts::bold(16.0))
+                            .color(theme::TEXT_PRIMARY),
+                    );
+                    ui.add_space(14.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        if theme::pill_button(ui, "Mover para o Lixo", None, theme::PillStyle::ActiveWhite, 32.0).clicked() {
+                            choice = DeleteChoice::Confirm;
+                        }
+                        if theme::pill_button(ui, "Cancelar", None, theme::PillStyle::Ghost, 32.0).clicked() {
+                            choice = DeleteChoice::Cancel;
+                        }
+                    });
+                });
+        });
+    choice
 }

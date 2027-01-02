@@ -55,7 +55,9 @@ impl eframe::App for Photo {
         let c = if state == "nocover" || state == "empty" { None } else { Some(self.covers[self.step as usize % 7].clone()) };
         // `none`: just the window, without the room, to know what the frame itself costs
         if state == "none" { ui.painter().rect_filled(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(50. + (age as f32 * 60.) % 200., 50.)), 0., egui::Color32::RED); ctx.request_repaint() }
-        let act = if state == "none" { room::Act::None } else { self.room.show(ui, &View { now: &self.now, cover: c, shelf: &self.shelf, theme: &self.theme, decor: self.a.get("then").filter(|_| age > 3.).or(self.a.get("decor")).map_or(Decor::default(), |l| { let mut d = Decor::default(); for (k, v) in l.split(',').filter_map(|p| p.split_once('=')) { d.set(k, v) } d }), verses: &self.verses, fps: None, clear: Default::default() }) };
+        let pack = self.a.get("pack").and_then(|p| room::pack::Pack::open(std::path::Path::new(p)).ok().map(Arc::new))
+            .or_else(|| room::stock_packs().iter().find(|p| p.id == self.theme || format!("tema:{}", p.id) == self.theme).cloned());
+        let act = if state == "none" { room::Act::None } else { self.room.show(ui, &View { now: &self.now, cover: c, shelf: &self.shelf, theme: &self.theme, pack, keep_plate: false, demo: false, decor: self.a.get("then").filter(|_| age > 3.).or(self.a.get("decor")).map_or(Decor::default(), |l| { let mut d = Decor::default(); for (k, v) in l.split(',').filter_map(|p| p.split_once('=')) { d.set(k, v) } d }), verses: &self.verses, fps: None, clear: Default::default() }) };
         if act != room::Act::None { println!("{act:?}") }
         self.spent += begin.elapsed().as_secs_f64(); self.worst = self.worst.max(begin.elapsed().as_secs_f64()); self.frames += 1;
         if let Some((_, n)) = self.mark && self.frames > n + 1 { self.gap = self.gap.max(self.last.elapsed().as_secs_f64()) } self.last = Instant::now();

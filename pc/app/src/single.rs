@@ -1,7 +1,5 @@
-//! Ensures a single instance of Discko. Opening it again brings the first one forward and quits.
-
-#[cfg(unix)]
-use std::path::PathBuf;
+//! Ensures a single instance of Discko. Opening it again brings the first one forward (and forwards any `.disckotheme` path) and quits.
+use std::path::{Path, PathBuf};
 
 pub struct InstanceGuard {
     #[cfg(windows)]
@@ -29,22 +27,37 @@ impl Drop for InstanceGuard {
 }
 
 /// Tries to become the main instance.
-/// Returns `None` if another instance is already open (and asks it to show up).
-pub fn acquire(on_activate: impl Fn() + Send + Sync + 'static) -> Option<InstanceGuard> {
+/// Returns `None` if another instance is already open (sending `open_file` if any, and asking it to show up).
+pub fn acquire(open_file: Option<&Path>, on_activate: impl Fn(Option<PathBuf>) + Send + Sync + 'static) -> Option<InstanceGuard> {
     #[cfg(windows)]
     {
         let _ = on_activate;
-        acquire_windows()
+        acquire_windows(open_file)
     }
     #[cfg(unix)]
     {
-        acquire_unix(on_activate)
+        acquire_unix(open_file, on_activate)
     }
     #[cfg(not(any(windows, unix)))]
     {
-        let _ = on_activate;
+        let _ = (open_file, on_activate);
         Some(InstanceGuard {})
     }
+}
+
+/// Reads any pending file handoff written by a second Windows instance (e.g. double-clicking a `.disckotheme`).
+#[cfg(windows)]
+pub fn take_pending_open() -> Option<PathBuf> {
+    let p = crate::platform::local_dir().join("open_pending.txt");
+    let raw = std::fs::read_to_string(&p).ok()?;
+    let _ = std::fs::remove_file(&p);
+    let line = raw.lines().next()?.trim();
+    (!line.is_empty()).then(|| PathBuf::from(line))
+}
+
+#[cfg(not(windows))]
+pub fn take_pending_open() -> Option<PathBuf> {
+    None
 }
 
 #[cfg(windows)]
@@ -80,7 +93,7 @@ fn leave_wall() -> bool {
     use windows::core::PCWSTR;
     unsafe {
         let Ok(tray) = FindWindowW(crate::wall::TRAY, PCWSTR::null()) else { return false };
-        let _ = AllowSetForegroundWindow(ASFW_ANY); // so the window may come forward
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
         let mut done = 0;
         SendMessageTimeoutW(tray, crate::wall::COME_BACK, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut done));
         done == 1
@@ -88,7 +101,7 @@ fn leave_wall() -> bool {
 }
 
 #[cfg(windows)]
-fn acquire_windows() -> Option<InstanceGuard> {
+fn acquire_windows(open_file: Option<&Path>) -> Option<InstanceGuard> {
     const ERROR_ALREADY_EXISTS: u32 = 183;
     const SW_RESTORE: i32 = 9;
     const SW_SHOW: i32 = 5;
@@ -100,7 +113,6 @@ fn acquire_windows() -> Option<InstanceGuard> {
             return Some(InstanceGuard { handle });
         }
         let mut taken = GetLastError() == ERROR_ALREADY_EXISTS;
-        // opened in place of a copy that is closing: wait for it to leave
         for _ in 0..if std::env::var_os(crate::wall::HEIR).is_some() { 50 } else { 0 } {
             if !taken {
                 break;
@@ -112,6 +124,12 @@ fn acquire_windows() -> Option<InstanceGuard> {
         }
         if taken {
             CloseHandle(handle);
+            if let Some(f) = open_file {
+                let abs = std::fs::canonicalize(f).unwrap_or_else(|_| f.to_path_buf());
+                let dir = crate::platform::local_dir();
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::fs::write(dir.join("open_pending.txt"), abs.to_string_lossy().as_bytes());
+            }
             if leave_wall() {
                 return None;
             }
@@ -132,8 +150,8 @@ fn acquire_windows() -> Option<InstanceGuard> {
 }
 
 #[cfg(unix)]
-fn acquire_unix(on_activate: impl Fn() + Send + Sync + 'static) -> Option<InstanceGuard> {
-    use std::io::Write;
+fn acquire_unix(open_file: Option<&Path>, on_activate: impl Fn(Option<PathBuf>) + Send + Sync + 'static) -> Option<InstanceGuard> {
+    use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::{UnixListener, UnixStream};
 
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
@@ -144,7 +162,12 @@ fn acquire_unix(on_activate: impl Fn() + Send + Sync + 'static) -> Option<Instan
     let sock_path = dir.join(format!("discko-{uid}.sock"));
 
     if let Ok(mut stream) = UnixStream::connect(&sock_path) {
-        let _ = stream.write_all(b"show\n");
+        if let Some(f) = open_file {
+            let abs = std::fs::canonicalize(f).unwrap_or_else(|_| f.to_path_buf());
+            let _ = writeln!(stream, "open\t{}", abs.to_string_lossy());
+        } else {
+            let _ = stream.write_all(b"show\n");
+        }
         let _ = stream.flush();
         return None;
     }
@@ -155,8 +178,14 @@ fn acquire_unix(on_activate: impl Fn() + Send + Sync + 'static) -> Option<Instan
             .name("discko-single".into())
             .spawn(move || {
                 for conn in listener.incoming().flatten() {
-                    drop(conn);
-                    on_activate();
+                    let mut line = String::new();
+                    let _ = BufReader::new(conn).read_line(&mut line);
+                    let path = line
+                        .trim_end_matches(['\r', '\n'])
+                        .strip_prefix("open\t")
+                        .filter(|s| !s.is_empty())
+                        .map(PathBuf::from);
+                    on_activate(path);
                 }
             });
     }

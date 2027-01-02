@@ -1,9 +1,11 @@
 //! Settings side panel on the right: themes with color swatches, music app, lyrics,
 //! rest clock, always visible bar, opening in full screen, display and account.
 
+use std::collections::HashMap;
+
 use egui::{
     Align2, Area, CornerRadius, CursorIcon, Id, Layout, Order, Rect, ScrollArea, Sense, Stroke,
-    StrokeKind, Ui, pos2, vec2,
+    StrokeKind, TextureHandle, Ui, pos2, vec2,
 };
 use cloud::Login;
 use sound::Source;
@@ -22,7 +24,12 @@ pub struct MonitorEntry {
 
 pub enum SettingsAction {
     Close,
-    SelectTheme(&'static str),
+    SelectTheme(String),
+    CreateTheme,
+    OpenThemeFile,
+    OpenThemeFolder,
+    EditTheme(String),
+    DeleteTheme(String),
     /// Room details; `true` when it's time to save (the slider was already released).
     SetDecor(room::Decor, bool),
     SelectSource(Option<String>),
@@ -61,6 +68,10 @@ impl Default for SettingsState {
 
 pub struct SettingsView<'a> {
     pub theme_id: &'a str,
+    pub themes: &'a [room::ThemeItem],
+    pub badges: &'a HashMap<String, TextureHandle>,
+    pub broken_themes: &'a [(String, String)],
+    pub is_custom_theme: bool,
     pub decor: room::Decor,
     pub chosen_source: Option<&'a str>,
     pub sources: &'a [Source],
@@ -162,12 +173,12 @@ pub fn show(
                             let avail = ui.available_width();
                             let cell_w = (avail / cols as f32).floor();
                             let cell_h = 70.0;
-                            let rows = (room::THEMES.len() + cols - 1) / cols;
+                            let rows = (view.themes.len() + cols - 1) / cols;
                             let (grid_rect, _) = ui.allocate_exact_size(
                                 vec2(avail, rows as f32 * cell_h),
                                 Sense::hover(),
                             );
-                            for (i, t) in room::THEMES.iter().enumerate() {
+                            for (i, t) in view.themes.iter().enumerate() {
                                 let col = i % cols;
                                 let row = i / cols;
                                 let cell = Rect::from_min_size(
@@ -179,7 +190,7 @@ pub fn show(
                                 );
                                 let resp = ui.interact(
                                     cell,
-                                    Id::unique(("set_theme", t.id)),
+                                    Id::unique(("set_theme", &t.id)),
                                     Sense::click(),
                                 );
                                 if resp.hovered() {
@@ -191,27 +202,106 @@ pub fn show(
                                     );
                                 }
                                 let active = t.id == view.theme_id;
-                                icons::draw_swatch(
+                                let tex = view.badges.get(&t.id).map(|h| h.id());
+                                icons::draw_badge(
                                     ui.painter(),
                                     pos2(cell.center().x, cell.top() + 25.0),
                                     16.0,
+                                    tex,
                                     t.swatch,
                                     active,
                                 );
+                                let label = if t.title.chars().count() > 11 {
+                                    let mut s: String = t.title.chars().take(10).collect();
+                                    s.push('…');
+                                    s
+                                } else {
+                                    t.title.clone()
+                                };
                                 ui.painter().text(
                                     pos2(cell.center().x, cell.bottom() - 12.0),
                                     Align2::CENTER_CENTER,
-                                    tr(t.title),
+                                    label,
                                     if active { fonts::semibold(11.0) } else { fonts::regular(11.0) },
                                     if active { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY },
                                 );
                                 if resp.clicked() {
-                                    actions.push(SettingsAction::SelectTheme(t.id));
+                                    actions.push(SettingsAction::SelectTheme(t.id.clone()));
+                                }
+                                if t.pack.is_some() {
+                                    let tid = t.id.clone();
+                                    let is_stock = t.stock;
+                                    resp.context_menu(|ui| {
+                                        let edit_label = if is_stock {
+                                            tr("Editar uma cópia")
+                                        } else {
+                                            tr("Editar tema")
+                                        };
+                                        if ui.button(edit_label).clicked() {
+                                            actions.push(SettingsAction::EditTheme(tid.clone()));
+                                            ui.close();
+                                        }
+                                        if !is_stock && ui.button(tr("Mover para o Lixo")).clicked() {
+                                            actions.push(SettingsAction::DeleteTheme(tid.clone()));
+                                            ui.close();
+                                        }
+                                    });
+                                }
+                            }
+
+                            hairline(ui);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                                if theme::pill_button(
+                                    ui,
+                                    "Criar tema",
+                                    Some(icons::Icon::Plus),
+                                    theme::PillStyle::Secondary,
+                                    28.0,
+                                )
+                                .clicked()
+                                {
+                                    actions.push(SettingsAction::CreateTheme);
+                                }
+                                if theme::pill_button(
+                                    ui,
+                                    "Abrir tema",
+                                    Some(icons::Icon::Folder),
+                                    theme::PillStyle::Secondary,
+                                    28.0,
+                                )
+                                .clicked()
+                                {
+                                    actions.push(SettingsAction::OpenThemeFile);
+                                }
+                                if theme::pill_button(
+                                    ui,
+                                    "Abrir pasta",
+                                    Some(icons::Icon::ExternalLink),
+                                    theme::PillStyle::Ghost,
+                                    28.0,
+                                )
+                                .clicked()
+                                {
+                                    actions.push(SettingsAction::OpenThemeFolder);
+                                }
+                            });
+
+                            if !view.broken_themes.is_empty() {
+                                ui.add_space(2.0);
+                                for (id, err) in view.broken_themes {
+                                    ui.label(
+                                        egui::RichText::new(format!("{id}: {err}"))
+                                            .font(fonts::regular(11.0))
+                                            .color(theme::DANGER),
+                                    );
                                 }
                             }
                         });
 
-                        section_card(ui, "DETALHES DA SALA", |ui| details(ui, view.decor, actions));
+                        section_card(ui, "DETALHES DA SALA", |ui| {
+                            details(ui, view.decor, view.is_custom_theme, actions)
+                        });
 
                         // 2. Music app
                         section_card(ui, "APP DE MÚSICA", |ui| {
@@ -539,7 +629,7 @@ fn section_card(ui: &mut Ui, title: &str, body: impl FnOnce(&mut Ui)) {
 }
 
 /// Lamp, turntable, wood and weather: they apply to every theme, and the room changes right away.
-fn details(ui: &mut Ui, now: room::Decor, actions: &mut Vec<SettingsAction>) {
+fn details(ui: &mut Ui, now: room::Decor, is_custom: bool, actions: &mut Vec<SettingsAction>) {
     let mut d = now;
     let mut keep = false;
     for (id, title, less, more, value) in [
@@ -571,33 +661,35 @@ fn details(ui: &mut Ui, now: room::Decor, actions: &mut Vec<SettingsAction>) {
         }
         keep |= released;
     }
-    hairline(ui);
-    for (title, all, value) in [
-        ("Toca-discos", &room::DECKS, &mut d.deck),
-        ("Madeira", &room::WOODS, &mut d.wood),
-    ] {
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                name(ui, title);
-                note(ui, tr(all.iter().find(|f| f.id == *value).unwrap_or(&all[0]).title));
-            });
-            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                for f in all.iter().rev() {
-                    let (r, resp) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::click());
-                    let p = ui.painter();
-                    p.circle(r.center(), 10.0, icons::hex(f.swatch), Stroke::new(1.0, theme::TEXT_MUTED));
-                    if f.id == *value {
-                        p.circle_stroke(r.center(), 13.5, Stroke::new(2.0, theme::TEXT_PRIMARY));
+    if !is_custom {
+        hairline(ui);
+        for (title, all, value) in [
+            ("Toca-discos", &room::DECKS, &mut d.deck),
+            ("Madeira", &room::WOODS, &mut d.wood),
+        ] {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    name(ui, title);
+                    note(ui, tr(all.iter().find(|f| f.id == *value).unwrap_or(&all[0]).title));
+                });
+                ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    for f in all.iter().rev() {
+                        let (r, resp) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::click());
+                        let p = ui.painter();
+                        p.circle(r.center(), 10.0, icons::hex(f.swatch), Stroke::new(1.0, theme::TEXT_MUTED));
+                        if f.id == *value {
+                            p.circle_stroke(r.center(), 13.5, Stroke::new(2.0, theme::TEXT_PRIMARY));
+                        }
+                        if resp.on_hover_text(tr(f.title)).on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                            *value = f.id;
+                            keep = true;
+                        }
                     }
-                    if resp.on_hover_text(tr(f.title)).on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                        *value = f.id;
-                        keep = true;
-                    }
-                }
+                });
             });
-        });
+        }
     }
     hairline(ui);
     name(ui, "Clima");

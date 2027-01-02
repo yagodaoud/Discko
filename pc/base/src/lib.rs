@@ -1,6 +1,6 @@
 //! Types that Discko's parts exchange. Change it here and it changes for everyone.
 pub mod language;
-pub use language::{tr, tr1};
+pub use language::{tr, tr1, trn};
 
 use std::{path::PathBuf, sync::Arc, time::Instant};
 

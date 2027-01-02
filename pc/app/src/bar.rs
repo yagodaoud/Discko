@@ -2,10 +2,12 @@
 //! No like button; hides buttons whose features are `None` in `Playback`; appears on mouse movement
 //! and fades away after ~2.5 s (unless pinned or with a panel open).
 
+use std::collections::HashMap;
+
 use base::{Playback, Repeat};
 use egui::{
-    Align2, Area, CornerRadius, CursorIcon, Id, Layout, Order, Rect, Sense, Stroke, StrokeKind,
-    pos2, vec2,
+    Align2, Area, CornerRadius, CursorIcon, Id, Layout, Order, Rect, ScrollArea, Sense, Stroke,
+    StrokeKind, TextureHandle, pos2, vec2,
 };
 
 use crate::{fonts, icons, morph, wall, theme};
@@ -20,7 +22,7 @@ pub enum BarAction {
     ToggleShuffle,
     CycleRepeat,
     ToggleLyrics,
-    SelectTheme(&'static str),
+    SelectTheme(String),
     NextMonitor,
     ToggleFullscreen,
     ToggleWall,
@@ -62,6 +64,8 @@ impl Default for BarState {
 pub struct BarContext<'a> {
     pub now: &'a Playback,
     pub theme_id: &'a str,
+    pub themes: &'a [room::ThemeItem],
+    pub badges: &'a HashMap<String, TextureHandle>,
     pub show_lyrics: bool,
     pub pinned: bool,
     pub fullscreen: bool,
@@ -523,7 +527,7 @@ pub fn show(
     state.popover.tick(ctx, state.theme_popover);
     state.popover_rect = None;
     if let (Some(anchor), true) = (themes_anchor, state.popover.visible()) {
-        show_theme_popover(ctx, state, anchor, bc.theme_id, actions);
+        show_theme_popover(ctx, state, anchor, bc, actions);
     }
 }
 
@@ -531,15 +535,16 @@ fn show_theme_popover(
     ctx: &egui::Context,
     state: &mut BarState,
     anchor: Rect,
-    current_theme: &str,
+    bc: &BarContext<'_>,
     actions: &mut Vec<BarAction>,
 ) {
     let cols = 4usize;
-    let cell_w = 80.0;
+    let cell_w = 82.0;
     let cell_h = 72.0;
-    let rows = (room::THEMES.len() + cols - 1) / cols;
+    let rows = (bc.themes.len() + cols - 1) / cols;
+    let vis_rows = rows.min(4).max(1);
     let pop_w = cols as f32 * cell_w + 24.0;
-    let pop_h = rows as f32 * cell_h + 44.0;
+    let pop_h = vis_rows as f32 * cell_h + 44.0;
 
     let screen = ctx.viewport_rect();
     let x = (anchor.center().x - pop_w * 0.5).clamp(screen.left() + 12.0, screen.right() - pop_w - 12.0);
@@ -576,43 +581,73 @@ fn show_theme_popover(
                 theme::TEXT_SECONDARY,
             );
 
-            let grid_origin = pos2(pop_rect.left() + 12.0, pop_rect.top() + 34.0);
-            for (i, t) in room::THEMES.iter().enumerate() {
-                let col = i % cols;
-                let row = i / cols;
-                let cell = Rect::from_min_size(
-                    pos2(grid_origin.x + col as f32 * cell_w, grid_origin.y + row as f32 * cell_h),
-                    vec2(cell_w, cell_h),
-                );
-                let resp = ui.interact(cell, Id::unique(("pop_theme", t.id)), Sense::click());
-                if resp.hovered() {
-                    ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-                    ui.painter().rect_filled(
-                        cell.shrink(2.0),
-                        CornerRadius::same(theme::RADIUS),
-                        theme::BG_HIGHLIGHT,
-                    );
-                }
-                let active = t.id == current_theme;
-                icons::draw_swatch(
-                    ui.painter(),
-                    pos2(cell.center().x, cell.top() + 26.0),
-                    17.0,
-                    t.swatch,
-                    active,
-                );
-                ui.painter().text(
-                    pos2(cell.center().x, cell.bottom() - 12.0),
-                    Align2::CENTER_CENTER,
-                    base::tr(t.title),
-                    if active { fonts::semibold(11.5) } else { fonts::regular(11.5) },
-                    if active { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY },
-                );
-                if resp.clicked() {
-                    actions.push(BarAction::SelectTheme(t.id));
-                    state.theme_popover = false;
-                }
-            }
+            let body_rect = Rect::from_min_max(
+                pos2(pop_rect.left() + 12.0, pop_rect.top() + 34.0),
+                pos2(pop_rect.right() - 12.0, pop_rect.bottom() - 8.0),
+            );
+            ui.scope_builder(egui::UiBuilder::new().max_rect(body_rect), |ui| {
+                ScrollArea::vertical()
+                    .id_salt("pop_themes_scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let (grid_rect, _) = ui.allocate_exact_size(
+                            vec2(cols as f32 * cell_w, rows as f32 * cell_h),
+                            Sense::hover(),
+                        );
+                        for (i, t) in bc.themes.iter().enumerate() {
+                            let col = i % cols;
+                            let row = i / cols;
+                            let cell = Rect::from_min_size(
+                                pos2(
+                                    grid_rect.left() + col as f32 * cell_w,
+                                    grid_rect.top() + row as f32 * cell_h,
+                                ),
+                                vec2(cell_w, cell_h),
+                            );
+                            let resp = ui.interact(cell, Id::unique(("pop_theme", &t.id)), Sense::click());
+                            if resp.hovered() {
+                                ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                                ui.painter().rect_filled(
+                                    cell.shrink(2.0),
+                                    CornerRadius::same(theme::RADIUS),
+                                    theme::BG_HIGHLIGHT,
+                                );
+                            }
+                            let active = t.id == bc.theme_id;
+                            let tex = bc.badges.get(&t.id).map(|h| h.id());
+                            icons::draw_badge(
+                                ui.painter(),
+                                pos2(cell.center().x, cell.top() + 26.0),
+                                17.0,
+                                tex,
+                                t.swatch,
+                                active,
+                            );
+                            let label = truncate_title(&t.title, 12);
+                            ui.painter().text(
+                                pos2(cell.center().x, cell.bottom() - 12.0),
+                                Align2::CENTER_CENTER,
+                                label,
+                                if active { fonts::semibold(11.0) } else { fonts::regular(11.0) },
+                                if active { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY },
+                            );
+                            if resp.clicked() {
+                                actions.push(BarAction::SelectTheme(t.id.clone()));
+                                state.theme_popover = false;
+                            }
+                        }
+                    });
+            });
         });
     bloom.place(ctx, area.response.layer_id, pop_rect, Some(anchor));
+}
+
+fn truncate_title(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        s.to_string()
+    } else {
+        let mut out: String = s.chars().take(max_chars.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    }
 }

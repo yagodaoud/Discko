@@ -28,6 +28,7 @@ Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes
 RestartApplications=no
+ChangesAssociations=yes
 
 [Languages]
 Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -43,6 +44,12 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
 [Icons]
 Name: "{autoprograms}\Discko"; Filename: "{app}\discko.exe"
 Name: "{autodesktop}\Discko"; Filename: "{app}\discko.exe"; Tasks: desktopicon
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\.disckotheme"; ValueType: string; ValueName: ""; ValueData: "Discko.Theme"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\Discko.Theme"; ValueType: string; ValueName: ""; ValueData: "Discko Theme"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Discko.Theme\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\discko.exe,0"
+Root: HKCU; Subkey: "Software\Classes\Discko.Theme\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\discko.exe"" ""%1"""
 
 [Run]
 Filename: "{app}\discko.exe"; Description: "{cm:LaunchProgram,Discko}"; Flags: nowait postinstall skipifsilent

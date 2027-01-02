@@ -3,6 +3,8 @@
 mod awake;
 mod app;
 mod bar;
+mod cli;
+mod editor;
 mod fullscreen;
 mod clock;
 mod fake;
@@ -11,6 +13,7 @@ mod icons;
 mod library;
 mod morph;
 mod onboarding;
+mod platform;
 mod wall;
 mod settings;
 mod single;
@@ -28,17 +31,29 @@ use cloud::Cloud;
 use sound::Players;
 
 fn main() -> eframe::Result {
+    if let Some(code) = cli::run() {
+        std::process::exit(code);
+    }
+
     let photo_dir = parse_photo_arg();
+    let open_arg = if photo_dir.is_none() { cli::parse_open_arg() } else { None };
     let fake_env = std::env::var("DISCKO_FAKE").ok().as_deref() == Some("1");
 
     let egui_ctx_slot: Arc<Mutex<Option<egui::Context>>> = Arc::new(Mutex::new(None));
     let activate_flag = Arc::new(AtomicBool::new(false));
+    let pending_open: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(open_arg.clone()));
 
     // A single instance (skipped in `--photo` mode so it doesn't clash with an open one)
     let instance_guard = if photo_dir.is_none() {
         let flag = Arc::clone(&activate_flag);
         let slot = Arc::clone(&egui_ctx_slot);
-        match single::acquire(move || {
+        let open_slot = Arc::clone(&pending_open);
+        match single::acquire(open_arg.as_deref(), move |path| {
+            if let Some(p) = path {
+                if let Ok(mut g) = open_slot.lock() {
+                    *g = Some(p);
+                }
+            }
             flag.store(true, Ordering::SeqCst);
             if let Ok(g) = slot.lock() {
                 if let Some(ctx) = g.as_ref() {
@@ -105,6 +120,7 @@ fn main() -> eframe::Result {
         photo_dir,
         fake_env,
         activate_flag,
+        pending_open,
         egui_ctx_slot,
         players,
         cloud,

@@ -36,6 +36,20 @@ pub enum Icon {
     MusicNote,
     ChevronRight,
     Equalizer,
+    Minus,
+    Folder,
+    Upload,
+    Undo,
+    Redo,
+    Sun,
+    Arm,
+    Cover,
+    Shelf,
+    Front,
+    Wand,
+    Target,
+    Clipboard,
+    Trash,
 }
 
 pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
@@ -307,6 +321,92 @@ pub fn draw(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
                 );
             }
         }
+        Icon::Minus => {
+            painter.line_segment([pt(4.6, 10.0), pt(15.4, 10.0)], stroke);
+        }
+        Icon::Folder => {
+            let path = vec![
+                pt(3.5, 6.2),
+                pt(3.5, 15.2),
+                pt(16.5, 15.2),
+                pt(16.5, 7.5),
+                pt(10.2, 7.5),
+                pt(8.6, 5.4),
+                pt(4.2, 5.4),
+                pt(3.5, 6.2),
+            ];
+            painter.add(Shape::line(path, stroke));
+        }
+        Icon::Upload => {
+            painter.line_segment([pt(10.0, 13.0), pt(10.0, 4.5)], stroke);
+            painter.add(Shape::line(vec![pt(6.6, 7.8), pt(10.0, 4.4), pt(13.4, 7.8)], stroke));
+            painter.add(Shape::line(vec![pt(4.4, 12.2), pt(4.4, 15.4), pt(15.6, 15.4), pt(15.6, 12.2)], stroke));
+        }
+        Icon::Undo => {
+            painter.add(Shape::line(vec![pt(7.2, 5.0), pt(3.8, 8.2), pt(7.2, 11.4)], stroke));
+            painter.add(Shape::line(vec![pt(4.2, 8.2), pt(12.8, 8.2), pt(15.6, 10.0), pt(15.6, 13.6), pt(13.2, 15.2), pt(8.6, 15.2)], stroke));
+        }
+        Icon::Redo => {
+            painter.add(Shape::line(vec![pt(12.8, 5.0), pt(16.2, 8.2), pt(12.8, 11.4)], stroke));
+            painter.add(Shape::line(vec![pt(15.8, 8.2), pt(7.2, 8.2), pt(4.4, 10.0), pt(4.4, 13.6), pt(6.8, 15.2), pt(11.4, 15.2)], stroke));
+        }
+        Icon::Sun => {
+            painter.circle_stroke(c, 3.3 * u, stroke);
+            for i in 0..8 {
+                let a = (i as f32) * TAU / 8.0;
+                let dir = vec2(a.cos(), a.sin());
+                painter.line_segment([c + dir * (5.2 * u), c + dir * (7.1 * u)], stroke);
+            }
+        }
+        Icon::Arm => {
+            painter.circle_stroke(pt(14.0, 6.0), 2.1 * u, stroke);
+            painter.line_segment([pt(12.6, 7.6), pt(6.2, 14.0)], stroke);
+            painter.line_segment([pt(6.2, 14.0), pt(4.8, 12.6)], stroke);
+        }
+        Icon::Cover => {
+            let r = Rect::from_min_max(pt(4.2, 4.2), pt(15.8, 15.8));
+            painter.rect_stroke(r, CornerRadius::same((1.8 * u).round().max(1.0) as u8), stroke, StrokeKind::Middle);
+            painter.circle_filled(pt(8.0, 8.0), 1.3 * u, color);
+            painter.add(Shape::line(vec![pt(5.0, 14.4), pt(9.2, 10.6), pt(12.0, 13.0), pt(13.8, 11.4), pt(15.2, 13.0)], stroke));
+        }
+        Icon::Shelf => {
+            for x in [4.2, 8.2, 12.2] {
+                let r = Rect::from_min_max(pt(x, 5.2), pt(x + 3.0, 13.2));
+                painter.rect_stroke(r, CornerRadius::same(1), stroke, StrokeKind::Middle);
+            }
+            painter.line_segment([pt(3.4, 15.4), pt(16.6, 15.4)], stroke);
+        }
+        Icon::Front => {
+            let top = vec![pt(10.0, 4.2), pt(16.2, 7.8), pt(10.0, 11.4), pt(3.8, 7.8)];
+            painter.add(Shape::closed_line(top, stroke));
+            painter.add(Shape::line(vec![pt(3.8, 11.8), pt(10.0, 15.4), pt(16.2, 11.8)], stroke));
+        }
+        Icon::Wand => {
+            painter.line_segment([pt(4.4, 15.6), pt(13.2, 6.8)], stroke);
+            painter.line_segment([pt(14.0, 3.8), pt(14.0, 6.0)], stroke);
+            painter.line_segment([pt(12.9, 4.9), pt(15.1, 4.9)], stroke);
+            painter.line_segment([pt(15.4, 8.4), pt(15.4, 10.4)], stroke);
+            painter.line_segment([pt(14.4, 9.4), pt(16.4, 9.4)], stroke);
+        }
+        Icon::Target => {
+            painter.circle_stroke(c, 5.6 * u, stroke);
+            painter.circle_filled(c, 1.5 * u, color);
+            painter.line_segment([pt(10.0, 2.8), pt(10.0, 5.2)], stroke);
+            painter.line_segment([pt(10.0, 14.8), pt(10.0, 17.2)], stroke);
+            painter.line_segment([pt(2.8, 10.0), pt(5.2, 10.0)], stroke);
+            painter.line_segment([pt(14.8, 10.0), pt(17.2, 10.0)], stroke);
+        }
+        Icon::Clipboard => {
+            let r = Rect::from_min_max(pt(4.8, 5.2), pt(15.2, 16.0));
+            painter.rect_stroke(r, CornerRadius::same((1.6 * u).round().max(1.0) as u8), stroke, StrokeKind::Middle);
+            let clip = Rect::from_min_max(pt(7.6, 3.6), pt(12.4, 6.2));
+            painter.rect_filled(clip, CornerRadius::same(1), color);
+        }
+        Icon::Trash => {
+            painter.line_segment([pt(4.4, 6.2), pt(15.6, 6.2)], stroke);
+            painter.line_segment([pt(8.0, 4.4), pt(12.0, 4.4)], stroke);
+            painter.add(Shape::line(vec![pt(5.8, 6.2), pt(6.6, 15.6), pt(13.4, 15.6), pt(14.2, 6.2)], stroke));
+        }
     }
 }
 
@@ -361,4 +461,47 @@ pub fn draw_swatch(painter: &Painter, center: Pos2, radius: f32, colors: [u32; 2
 
 pub fn hex(v: u32) -> Color32 {
     Color32::from_rgb(((v >> 16) & 0xff) as u8, ((v >> 8) & 0xff) as u8, (v & 0xff) as u8)
+}
+
+/// Draws a circular thumbnail badge for a custom/stock theme, or falls back to the two-color swatch.
+pub fn draw_badge(
+    painter: &Painter,
+    center: Pos2,
+    radius: f32,
+    tex: Option<egui::TextureId>,
+    swatch: [u32; 2],
+    active: bool,
+) {
+    let Some(tid) = tex else {
+        draw_swatch(painter, center, radius, swatch, active);
+        return;
+    };
+    if active {
+        painter.circle_stroke(center, radius + 3.5, Stroke::new(2.0, Color32::WHITE));
+    }
+    let n = 32usize;
+    let mut mesh = egui::Mesh::with_texture(tid);
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: center,
+        uv: pos2(0.5, 0.5),
+        color: Color32::WHITE,
+    });
+    for i in 0..=n {
+        let a = TAU * (i as f32 / n as f32);
+        let (ca, sa) = (a.cos(), a.sin());
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: center + vec2(ca, sa) * radius,
+            uv: pos2(0.5 + 0.5 * ca, 0.5 + 0.5 * sa),
+            color: Color32::WHITE,
+        });
+    }
+    for i in 1..=n as u32 {
+        mesh.indices.extend_from_slice(&[0, i, i + 1]);
+    }
+    painter.add(Shape::mesh(mesh));
+    painter.circle_stroke(
+        center,
+        radius,
+        Stroke::new(1.0, Color32::from_white_alpha(60)),
+    );
 }

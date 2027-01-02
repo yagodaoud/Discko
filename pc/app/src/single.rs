@@ -31,8 +31,9 @@ impl Drop for InstanceGuard {
 pub fn acquire(open_file: Option<&Path>, on_activate: impl Fn(Option<PathBuf>) + Send + Sync + 'static) -> Option<InstanceGuard> {
     #[cfg(windows)]
     {
-        let _ = on_activate;
-        acquire_windows(open_file)
+        let guard = acquire_windows(open_file)?;
+        wait_for_calls(on_activate);
+        Some(guard)
     }
     #[cfg(unix)]
     {
@@ -68,6 +69,9 @@ unsafe extern "system" {
         b_initial_owner: i32,
         lp_name: *const u16,
     ) -> *mut std::ffi::c_void;
+    fn CreateEventW(attributes: *mut std::ffi::c_void, manual_reset: i32, initial_state: i32, name: *const u16) -> *mut std::ffi::c_void;
+    fn SetEvent(event: *mut std::ffi::c_void) -> i32;
+    fn WaitForSingleObject(handle: *mut std::ffi::c_void, milliseconds: u32) -> u32;
     fn GetLastError() -> u32;
     fn CloseHandle(h_object: *mut std::ffi::c_void) -> i32;
 }
@@ -86,6 +90,27 @@ fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// The event a second instance sets to wake this one (created by whoever arrives first).
+#[cfg(windows)]
+fn call_event() -> *mut std::ffi::c_void {
+    let name = to_wide("Local\\DisckoOpenedAgain");
+    unsafe { CreateEventW(std::ptr::null_mut(), 0, 0, name.as_ptr()) }
+}
+
+/// An idle window draws no frames, so nobody would read the handoff file: each call from a second instance wakes it.
+#[cfg(windows)]
+fn wait_for_calls(on_activate: impl Fn(Option<PathBuf>) + Send + Sync + 'static) {
+    std::thread::spawn(move || {
+        let event = call_event();
+        if event.is_null() {
+            return;
+        }
+        while unsafe { WaitForSingleObject(event, u32::MAX) } == 0 {
+            on_activate(take_pending_open());
+        }
+    });
+}
+
 /// If the open app is the wallpaper, opening it again is a way out of it.
 #[cfg(windows)]
 fn leave_wall() -> bool {
@@ -97,6 +122,17 @@ fn leave_wall() -> bool {
         let mut done = 0;
         SendMessageTimeoutW(tray, crate::wall::COME_BACK, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut done));
         done == 1
+    }
+}
+
+#[cfg(windows)]
+fn wake_first() {
+    let event = call_event();
+    if !event.is_null() {
+        unsafe {
+            SetEvent(event);
+            CloseHandle(event);
+        }
     }
 }
 
@@ -131,6 +167,7 @@ fn acquire_windows(open_file: Option<&Path>) -> Option<InstanceGuard> {
                 let _ = std::fs::write(dir.join("open_pending.txt"), abs.to_string_lossy().as_bytes());
             }
             if leave_wall() {
+                wake_first();
                 return None;
             }
             let title = to_wide("Discko");
@@ -143,7 +180,12 @@ fn acquire_windows(open_file: Option<&Path>) -> Option<InstanceGuard> {
                 }
                 SetForegroundWindow(hwnd);
             }
+            wake_first();
             return None;
+        }
+        // a request nobody picked up (the app died first) must not show up now; the wallpaper's heir still wants it
+        if std::env::var_os(crate::wall::HEIR).is_none() {
+            let _ = take_pending_open();
         }
         Some(InstanceGuard { handle })
     }

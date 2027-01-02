@@ -1,6 +1,6 @@
 # Community themes
 
-What is listed as ready works on the Mac, from version 1.1.0 on. Windows and Linux don't read themes yet.
+They work on the Mac from version 1.1.0 on, and on Windows and Linux from version 1.2.0 on.
 
 ## The idea
 
@@ -8,7 +8,7 @@ Like the sprites in Castle Crashers: you bring a photo of any place and Discko m
 
 A theme is **a photo and a list of positions**. There is never a program inside. That is what makes it safe to open a stranger's theme.
 
-## What is ready on the Mac
+## What is ready
 
 - **Editor** in View › Theme › Create Theme, in three steps: Photo, Parts and Save. The photo comes in with ⌘V, by dragging or from a file. The real room appears under the handles and changes as you drag.
 - **Fitting the record.** You dress an outline onto the edge of the vinyl (two sides, top and bottom) and put a point on the pin. The app works out the whole camera from that, and the math is exact. If the photo has a vinyl and white papers, the app finds the edges by itself and you just check.
@@ -77,23 +77,18 @@ The zip may have up to 40 MB and 64 files, and up to 40 MB unpacked. Each image 
 
 There are also `--theme-check`, `--theme-export`, `--theme-pack`, `--theme-install`, `--theme-guide` and `--theme-prompt`.
 
+## Windows and Linux
+
+Since version 1.2.0 the Rust app reads the same format with the same limits and has the same editor, prompts, fitting and export. What changes:
+
+- The editor is in Settings › Create Theme. The photo comes in with Ctrl+V (an image or a file copied in the file manager), by dragging or from a file.
+- Themes live in `%APPDATA%\Discko\temas` on Windows and `~/.config/discko/temas` on Linux.
+- The Windows installer and the `.deb` associate `.disckotheme` with the app. With the portable zip, the AppImage and the `.tar.gz`, use Settings › Open Theme or drag the file onto the window.
+- The same checks run there: `tests/themes.py` with the `discko` binary, `--theme-proof` and `--theme-fit`.
+
 ## What is missing
 
-**Windows and Linux: nothing has been done.** The format was designed for both, but the Rust app doesn't read it yet. Approximate size:
-
-| Piece | Where | Size |
-|---|---|---|
-| Read and check folder and zip | new file | medium, some 350 lines |
-| Camera and photo stop being fixed in the program | `camera.rs`, `bake.rs`, `arm.rs`, `lib.rs` | medium, some 200 lines in delicate code |
-| Paint the vinyl and the arm's base, cover in perspective, foreground | `bake.rs` | medium, some 250 lines |
-| Choose, install, reload, associate the file | `settings.rs`, installers | small, some 150 lines |
-| Editor | new file | large, some 800 lines; it can wait |
-
-The tests in `tests/themes.py` will work for the PC if it gets an equivalent `--theme-check`.
-
-**On the Mac:**
-
-- Try the editor with real people. The tests used simulated clicks, off screen; dragging the photo from Finder, the open and save panels and the install alert haven't been used by hand yet.
+- Arch and other distributions outside Debian and Ubuntu weren't tested.
 - A portrait window with only a landscape photo crops too much: the lyrics and the shelf may be cut off. The editor asks for a portrait photo.
 - When the turntable covers the album cover, the app cuts out only the record. The box has to be outlined under "In front".
 - A mask with transparency is read, but the editor doesn't let you choose one yet.

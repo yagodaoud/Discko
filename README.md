@@ -32,7 +32,7 @@ The app speaks English and Portuguese. It follows your system, and you can chang
 - Play, pause, skip, seek, volume, shuffle and repeat, with your recent albums on the shelf
 - Synced lyrics on the wall; click a line to jump to it
 - Morning, golden hour, night, rain, snow and city scenes, or colors taken from the album cover
-- Treehouse and Spaceship rooms, and a theme editor to make your own, on the Mac
+- Treehouse and Spaceship rooms, and a theme editor to make your own
 - Your own lamp light, turntable color, wood and weather in the built-in scenes
 - Window, full screen or a clock when the music stops
 - Live wallpaper behind your desktop icons, on Mac and Windows
@@ -43,13 +43,13 @@ The app speaks English and Portuguese. It follows your system, and you can chang
 
 ![A room made with AI, before and after Discko puts the record and the covers in place](docs/themes.webp)
 
-On the Mac, a theme is a photo plus the place of each piece. Go to **Settings → Create Theme**:
+A theme is a photo plus the place of each piece. Go to **Settings → Create Theme**:
 
-1. Paste a photo with ⌘V, or drop one in. No photo? Write an idea, then copy the prompt and the guide into your favorite AI image tool.
+1. Paste a photo with ⌘V or Ctrl+V, or drop one in. No photo? Write an idea, then copy the prompt and the guide into your favorite AI image tool.
 2. Drag the light, the record, the covers and the lyrics into place. In photos made with the prompt, the pieces are painted in bright colors, so Discko finds them for you.
 3. Save it, or export a `.disckotheme` file to share. It opens with a double-click.
 
-Themes only hold images and positions, never code. Windows and Linux can't open themes yet. The [format](docs/themes.md) is documented.
+Themes only hold images and positions, never code, and the same file works on Mac, Windows and Linux. The [format](docs/themes.md) is documented.
 
 ## Inside Spotify
 

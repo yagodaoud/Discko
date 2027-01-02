@@ -213,6 +213,18 @@ pub fn run_dialog(kind: DialogKind) -> Option<PathBuf> {
     }
 }
 
+/// Our window, if it is the one in front (it was just clicked). As the owner, it keeps the dialog above it.
+#[cfg(windows)]
+fn own_window() -> Option<windows::Win32::Foundation::HWND> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
+        let front = GetForegroundWindow();
+        let mut process = 0;
+        GetWindowThreadProcessId(front, Some(&mut process));
+        (process == std::process::id()).then_some(front)
+    }
+}
+
 #[cfg(windows)]
 fn windows_dialog(kind: DialogKind) -> Option<PathBuf> {
     use windows::Win32::{
@@ -222,6 +234,7 @@ fn windows_dialog(kind: DialogKind) -> Option<PathBuf> {
     use windows::core::{HSTRING, PCWSTR};
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        let owner = own_window();
         match kind {
             DialogKind::SaveTheme(default_name) => {
                 let d: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
@@ -233,7 +246,7 @@ fn windows_dialog(kind: DialogKind) -> Option<PathBuf> {
                 let _ = d.SetDefaultExtension(&def_ext);
                 let fname = HSTRING::from(default_name);
                 let _ = d.SetFileName(&fname);
-                if d.Show(None).is_ok() {
+                if d.Show(owner).is_ok() {
                     let item = d.GetResult().ok()?;
                     let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
                     let path = PathBuf::from(pw.to_string().ok()?);
@@ -252,7 +265,7 @@ fn windows_dialog(kind: DialogKind) -> Option<PathBuf> {
                 let _ = d.SetDefaultExtension(&def_ext);
                 let fname = HSTRING::from(default_name);
                 let _ = d.SetFileName(&fname);
-                if d.Show(None).is_ok() {
+                if d.Show(owner).is_ok() {
                     let item = d.GetResult().ok()?;
                     let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
                     let path = PathBuf::from(pw.to_string().ok()?);
@@ -265,7 +278,7 @@ fn windows_dialog(kind: DialogKind) -> Option<PathBuf> {
                 let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
                 let opts = d.GetOptions().unwrap_or_default();
                 let _ = d.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-                if d.Show(None).is_ok() {
+                if d.Show(owner).is_ok() {
                     let item = d.GetResult().ok()?;
                     let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
                     let path = PathBuf::from(pw.to_string().ok()?);
@@ -285,7 +298,7 @@ fn windows_dialog(kind: DialogKind) -> Option<PathBuf> {
                 let _ = d.SetFileTypes(&filters);
                 let opts = d.GetOptions().unwrap_or_default();
                 let _ = d.SetOptions(opts | FOS_FORCEFILESYSTEM);
-                if d.Show(None).is_ok() {
+                if d.Show(owner).is_ok() {
                     let item = d.GetResult().ok()?;
                     let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
                     let path = PathBuf::from(pw.to_string().ok()?);

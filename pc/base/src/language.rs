@@ -137,6 +137,8 @@ const TABLE: &[(&str, &str)] = &[
     ("Contorne o que passa na frente do disco ou da capa.", "Outline whatever sits in front of the record or cover."),
     // editor
     ("Editor de temas", "Theme Editor"), ("Nome da música", "Song title"), ("Álbum", "Album"), ("Deitada", "Wide"), ("Em pé", "Tall"),
+    ("Notebook", "Laptop"), ("Licença: {}.", "License: {}."), ("Já existe um tema com este nome: ele será atualizado.", "A theme with this name already exists and will be updated."),
+    ("Sua foto é mais larga que a tela do notebook. O app completa em cima e embaixo.", "Your photo is wider than a laptop screen. The app fills in the top and bottom."),
     ("Foto", "Photo"), ("Peças", "Parts"), ("Salvar", "Save"), ("Notebook 16:10", "Laptop 16:10"), ("Monitor 16:9", "Monitor 16:9"),
     ("Colar foto  Ctrl+V", "Paste Photo  Ctrl+V"), ("Arquivo", "File"), ("Criar com IA", "Make it with AI"), ("Capas na prateleira", "Covers on the shelf"),
     ("Copiar pedido", "Copy Prompt"), ("Copiar molde", "Copy Guide"), ("Salvar molde PNG", "Save Guide PNG"),

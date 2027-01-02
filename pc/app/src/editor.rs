@@ -70,6 +70,10 @@ pub struct Editor {
     pub view_mode: usize,
     pub dirty: bool,
     pub confirm_close: bool,
+    /// What `sample` was asked for.
+    pub shown: Option<(&'static str, usize)>,
+    ctrl_at: Option<Instant>,
+    pasted_at: Option<Instant>,
 
     fresh: HashMap<String, Vec<u8>>,
     order: PromptOrder,
@@ -180,6 +184,9 @@ impl Editor {
             view_mode: 0,
             dirty: false,
             confirm_close: false,
+            shown: None,
+            ctrl_at: None,
+            pasted_at: None,
             fresh,
             order: PromptOrder::default(),
             more: false,
@@ -528,6 +535,18 @@ impl Editor {
         let light_col = (best_col[0] as u32) << 16 | (best_col[1] as u32) << 8 | (best_col[2] as u32);
         self.pack.swatch = [light_col, room_col];
         self.pack.mood = if sum_lum / n > 128 { "day" } else { "night" }.to_string();
+    }
+
+    /// Ready for a picture (`--photo`).
+    pub fn sample(from: &'static str, step: usize) -> Self {
+        let mut e = Self::new(None);
+        if !from.is_empty() {
+            e.start_from_scene(from);
+        }
+        e.step = step;
+        e.toast = None;
+        e.shown = Some((from, step));
+        e
     }
 
     fn start_from_scene(&mut self, scene_id: &str) {
@@ -901,7 +920,25 @@ impl Editor {
         let mut req_esc = false;
         let mut nudge = Vec2::ZERO;
 
+        // The window never delivers Ctrl+V as a key press: it arrives as pasted text or image. A file copied in
+        // Explorer is neither, and then only the key's release shows up.
+        let mut pasted = None;
         ctx.input(|i| {
+            if i.modifiers.command || i.modifiers.ctrl {
+                self.ctrl_at = Some(Instant::now());
+            }
+            for ev in &i.events {
+                match ev {
+                    _ if typing => {}
+                    Event::PasteImage(img) => pasted = Some(Arc::clone(img)),
+                    Event::Paste(_) => req_paste = true,
+                    Event::Key { key: Key::V, pressed: false, .. } => {
+                        let ctrl = self.ctrl_at.is_some_and(|t| t.elapsed() < Duration::from_millis(400));
+                        req_paste |= ctrl && self.pasted_at.is_none_or(|t| t.elapsed() > Duration::from_secs(1));
+                    }
+                    _ => {}
+                }
+            }
             self.bare = !typing && i.key_down(Key::Space);
             for ev in &i.events {
                 if let Event::Key {
@@ -913,9 +950,7 @@ impl Editor {
                 } = ev
                 {
                     let cmd = modifiers.command || modifiers.ctrl;
-                    if cmd && *key == Key::V && !*repeat && !typing {
-                        req_paste = true;
-                    } else if cmd && *key == Key::Z && !typing {
+                    if cmd && *key == Key::Z && !typing {
                         req_undo = Some(!modifiers.shift);
                     } else if cmd && *key == Key::Y && !typing {
                         req_undo = Some(false);
@@ -937,7 +972,18 @@ impl Editor {
             }
         });
 
-        if req_paste {
+        if req_paste || pasted.is_some() {
+            self.pasted_at = Some(Instant::now());
+        }
+        if let Some(img) = pasted {
+            let rgba = image::RgbaImage::from_fn(img.width() as u32, img.height() as u32, |x, y| {
+                image::Rgba(img[(x as usize, y as usize)].to_srgba_unmultiplied())
+            });
+            match pack::encode_png(&rgba) {
+                Ok(bytes) => self.take_photo(&bytes),
+                Err(e) => self.say(e, true),
+            }
+        } else if req_paste {
             if !self.try_paste_photo() {
                 self.say(tr("Copie uma imagem primeiro."), true);
             }
@@ -1072,11 +1118,10 @@ impl Editor {
                 Stroke::new(1.0, Color32::from_white_alpha(52)),
                 StrokeKind::Inside,
             );
-            let shortcut = if cfg!(target_os = "macos") { "⌘ V" } else { "Ctrl+V" };
             ui.painter().text(
                 keycap.center(),
                 Align2::CENTER_CENTER,
-                shortcut,
+                "Ctrl+V",
                 fonts::semibold(22.0),
                 Color32::from_white_alpha(242),
             );
@@ -1153,7 +1198,7 @@ impl Editor {
                 pos2(area.center().x, area.bottom() - 18.0),
                 vec2(280.0, 32.0),
             );
-            let labels = ["Foto", "MacBook", "Monitor"];
+            let labels = ["Foto", "Notebook", "Monitor"];
             if let Some(next) = segmented_pill(ui, sw_rect, "editor_looks", &labels, self.view_mode) {
                 self.view_mode = next;
                 self.pick = None;
@@ -1685,12 +1730,7 @@ impl Editor {
 
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let paste_lbl = if cfg!(target_os = "macos") {
-                    tr("Colar foto  ⌘V").to_string()
-                } else {
-                    format!("{}  Ctrl+V", tr("Colar foto"))
-                };
-                if theme::pill_button(ui, &paste_lbl, Some(Icon::Clipboard), theme::PillStyle::ActiveWhite, 32.0)
+                if theme::pill_button(ui, "Colar foto  Ctrl+V", Some(Icon::Clipboard), theme::PillStyle::ActiveWhite, 32.0)
                     .clicked()
                 {
                     if !self.try_paste_photo() {
@@ -1711,7 +1751,7 @@ impl Editor {
                     self.apply_whole();
                 }
                 ui.label(
-                    egui::RichText::new(tr("Sua foto é mais larga que a tela do MacBook. O app completa em cima e embaixo."))
+                    egui::RichText::new(tr("Sua foto é mais larga que a tela do notebook. O app completa em cima e embaixo."))
                         .font(fonts::regular(11.5))
                         .color(theme::TEXT_SECONDARY),
                 );
@@ -1791,12 +1831,7 @@ impl Editor {
             }
         }
 
-        let tip = if cfg!(target_os = "macos") {
-            tr("Cole os dois na sua IA e traga a foto com ⌘V. As capas saem rosa de propósito: a cor mostra ao app onde fica cada peça.").to_string()
-        } else {
-            tr("Cole os dois na sua IA e traga a foto com ⌘V. As capas saem rosa de propósito: a cor mostra ao app onde fica cada peça.")
-                .replace("⌘V", "Ctrl+V")
-        };
+        let tip = tr("Cole os dois na sua IA e traga a foto com Ctrl+V. As capas saem rosa de propósito: a cor mostra ao app onde fica cada peça.");
         ui.label(
             egui::RichText::new(tip)
                 .font(fonts::regular(11.5))
@@ -2698,4 +2733,101 @@ fn draw_close_modal(ctx: &egui::Context) -> Option<CloseChoice> {
                 });
         });
     choice
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The editor in a window that doesn't exist, used like a person would.
+    struct Bench { ctx: egui::Context, ed: Editor, cat: Catalog, dir: PathBuf, time: f64 }
+
+    impl Bench {
+        fn new(name: &str, ed: Editor) -> Self {
+            let dir = std::env::temp_dir().join(format!("discko-editor-{name}-{}", std::process::id()));
+            let ctx = egui::Context::default();
+            fonts::install(&ctx);
+            theme::configure_style(&ctx);
+            let mut b = Self { ctx, ed, cat: Catalog::new(dir.clone()), dir, time: 0.0 };
+            b.step(vec![]);
+            b.step(vec![]);
+            b
+        }
+        fn step(&mut self, events: Vec<Event>) -> EditorOutcome {
+            self.time += 0.1;
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0))),
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            };
+            let mut out = EditorOutcome::Open;
+            let (ed, cat) = (&mut self.ed, &mut self.cat);
+            let mut full = self.ctx.run_ui(input, |ui| out = ed.show(ui, cat));
+            full.textures_delta.clear();
+            out
+        }
+        fn key(&mut self, key: Key, modifiers: egui::Modifiers) {
+            for pressed in [true, false] {
+                self.step(vec![Event::Key { key, physical_key: None, pressed, repeat: false, modifiers }]);
+            }
+        }
+        /// Where a point of the photo is in the window.
+        fn at(&self, p: Pos2) -> Pos2 {
+            let area = Rect::from_min_max(pos2(18.0, 18.0), pos2(1440.0 - PANEL_W - 18.0, 900.0 - 18.0 - 48.0));
+            let z = self.ed.now().unwrap().size();
+            let k = (area.width() / z.x).min(area.height() / z.y);
+            Rect::from_center_size(area.center(), vec2((z.x * k).round(), (z.y * k).round())).min + p.to_vec2() * k
+        }
+        fn drag(&mut self, from: Pos2, to: Pos2) {
+            let button = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            self.step(vec![Event::PointerMoved(from)]);
+            self.step(vec![button(from, true)]);
+            for i in 1..=5 {
+                self.step(vec![Event::PointerMoved(from + (to - from) * (i as f32 / 5.0))]);
+            }
+            self.step(vec![button(to, false)]);
+        }
+    }
+    impl Drop for Bench {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    #[test]
+    fn drags_undoes_saves_and_opens_again() {
+        let mut b = Bench::new("drag", Editor::sample("noite", 1));
+        b.ed.part = Part::Cover;
+        let was = b.ed.now().unwrap().clone();
+        let mid = was.sleeve.iter().fold(Vec2::ZERO, |a, p| a + p.to_vec2()).to_pos2() / 4.0;
+        let (from, to) = (b.at(mid), b.at(mid + vec2(-60.0, -40.0)));
+        b.drag(from, to);
+        let moved = b.ed.now().unwrap().sleeve[0] - was.sleeve[0];
+        assert!((moved - vec2(-60.0, -40.0)).length() < 6.0, "{moved:?}");
+
+        b.key(Key::Z, egui::Modifiers::CTRL);
+        assert_eq!(b.ed.now().unwrap().sleeve, was.sleeve, "undo");
+        b.key(Key::Z, egui::Modifiers::CTRL | egui::Modifiers::SHIFT);
+        assert!((b.ed.now().unwrap().sleeve[0] - was.sleeve[0] - moved).length() < 0.01, "redo");
+
+        assert!(b.ed.save(&mut b.cat, true).is_none(), "no name, no saving");
+        b.ed.pack.name = "Meu Quarto".into();
+        let id = b.ed.save(&mut b.cat, true).expect("saves");
+        b.cat.reload();
+        let back = b.cat.find(&id).expect("it is on the list");
+        assert_eq!(back.name, "Meu Quarto");
+        assert!((back.layout(false).unwrap().sleeve[0] - was.sleeve[0] - moved).length() < 1.0);
+    }
+
+    #[test]
+    fn pastes_a_photo_with_the_guide_colors() {
+        let mut b = Bench::new("paste", Editor::new(None));
+        let g = guide_image(false, 4);
+        let img = ColorImage::from_rgba_unmultiplied([g.width() as usize, g.height() as usize], g.as_raw());
+        b.step(vec![Event::PasteImage(Arc::new(img))]);
+        let l = b.ed.now().expect("the photo came in");
+        assert_eq!(l.shelf.len(), 4, "the pink squares became covers");
+        assert!(b.ed.pack.pics.contains_key(&l.image));
+    }
 }

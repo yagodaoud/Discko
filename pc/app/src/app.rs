@@ -70,6 +70,8 @@ enum PhotoScene {
     OnboardingSpotify,
     RestClock,
     Update,
+    /// The theme editor: the scene it starts from (empty: no photo yet) and the step.
+    Editor(&'static str, usize),
 }
 
 struct PhotoShot {
@@ -113,6 +115,10 @@ impl PhotoRunner {
             ("11_abertura_spotify", PhotoScene::OnboardingSpotify),
             ("12_relogio", PhotoScene::RestClock),
             ("13_atualizacao", PhotoScene::Update),
+            ("17_editor_vazio", PhotoScene::Editor("", 0)),
+            ("18_editor_foto", PhotoScene::Editor("noite", 0)),
+            ("19_editor_pecas", PhotoScene::Editor("noite", 1)),
+            ("20_editor_salvar", PhotoScene::Editor("noite", 2)),
         ];
         for (name, scene) in full_scenes {
             shots.push(PhotoShot {
@@ -131,6 +137,7 @@ impl PhotoRunner {
             ("ajustes", PhotoScene::Settings),
             ("abertura_spotify", PhotoScene::OnboardingSpotify),
             ("relogio", PhotoScene::RestClock),
+            ("editor_pecas", PhotoScene::Editor("noite", 1)),
         ];
         for (w, h) in [(1024u32, 640u32), (1080u32, 1920u32)] {
             for (name, scene) in responsive_scenes {
@@ -994,6 +1001,9 @@ impl DisckoApp {
         self.show_lyrics = true;
         self.pinned = false;
         self.photo_update = false;
+        if !matches!(scene, PhotoScene::Editor(..)) {
+            self.editor = None;
+        }
         self.theme_id = "noite".into();
         self.decor = room::Decor::default();
 
@@ -1007,6 +1017,11 @@ impl DisckoApp {
             PhotoScene::RoomBar => {}
             PhotoScene::Room(theme) => self.theme_id = theme.into(),
             PhotoScene::Update => self.photo_update = true,
+            PhotoScene::Editor(from, step) => {
+                if self.editor.as_ref().is_none_or(|e| e.shown != Some((from, step))) {
+                    self.editor = Some(Editor::sample(from, step));
+                }
+            }
             PhotoScene::ThemePopover => {
                 self.bar.theme_popover = true;
             }
@@ -1167,7 +1182,7 @@ impl DisckoApp {
                         return;
                     }
                     let next = &runner.shots[runner.index];
-                    runner.phase = if matches!(next.scene, PhotoScene::Room(_)) {
+                    runner.phase = if matches!(next.scene, PhotoScene::Room(_) | PhotoScene::Editor(..)) {
                         // waits for the new photo to bake and the transition to end
                         PhotoPhase::Warmup(Instant::now() + Duration::from_secs(2))
                     } else if runner.last_size == (next.width, next.height) {
@@ -1274,6 +1289,9 @@ impl eframe::App for DisckoApp {
         }
 
         // Full-window Theme Editor mode
+        if self.photo.is_some() && self.editor.is_some() {
+            self.step_photo_runner(&ctx); // may close the editor, for the next picture
+        }
         if let Some(mut ed) = self.editor.take() {
             let outcome = ed.show(ui, &mut self.catalog);
             match outcome {

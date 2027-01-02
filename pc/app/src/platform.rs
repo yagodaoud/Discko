@@ -46,6 +46,11 @@ pub fn grab_clipboard_image() -> Result<Vec<u8>, String> {
     let mut cb = arboard::Clipboard::new()
         .map_err(|_| tr("Não consegui ler a área de transferência. Arraste a foto ou use Arquivo.").to_string())?;
 
+    // a file copied in the file manager (some of them don't offer its path as text)
+    if let Some(bytes) = cb.get().file_list().ok().and_then(|l| l.first().and_then(|p| read_image_from_text_path(&p.to_string_lossy()))) {
+        return Ok(bytes);
+    }
+
     if let Ok(img) = cb.get_image() {
         let rgba = image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())
             .ok_or_else(|| tr("Não consegui abrir essa imagem.").to_string())?;
